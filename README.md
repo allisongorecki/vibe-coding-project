@@ -1,4 +1,4 @@
-# Vibe Coding Project: Living Repo
+# Vibe Coding Project: Living Repo, by Allison 
 
 > My final project for Product School's **AI Vibe Coding** certification. One product problem, carried from Module 2 to Module 6: each build advances the same idea along the **Confidence Line**, from a validated hypothesis to a live, measured product.
 
