@@ -2,7 +2,7 @@
 
 > Module 4 · Production Specs. Refactor for readability; extract a living PRD that stays true as the build evolves.
 
-**Product:** The Retention Engine · **Scenario:** B2B SaaS, value risk · **Last updated:** 12 Dec 2026
+**Product:** The Retention Engine · **Scenario:** B2B SaaS, value risk · **Last updated:** 12 Dec 2026 (after the feature-folder refactor)
 **Prototype:** https://claude.ai/artifact/HwmwyYJSzvRXSWL5uaQB1H
 
 ## Problem
@@ -38,7 +38,7 @@ The product's job is therefore twofold: give the onboarding team one place to mo
 | CSM | Works through overdue and upcoming touchpoints, logs calls and emails, confirms milestones with the customer | My week, account page |
 | Onboarding lead | Spots at-risk accounts, rebalances work between team members, comments on accounts | Account tracker, My week (team workload) |
 | Solutions engineer | Records what they saw while setting up a client's first workflow | Account page (comments) |
-| Retention or CS leader (secondary) | Checks whether activation and churn are moving month by month | Overview, Activation trend, Churn |
+| Retention or CS leader (secondary) | Checks whether activation and churn are moving month by month | Overview, Activation trend, Churn curve |
 
 The roles come from the prototype's sample comments and task owners. They have not been checked against the real team's structure.
 
@@ -83,23 +83,26 @@ Sixteen requirements, ten of them Must. The prototype shows how each one should 
 | 15 | Team workload | Could | Per owner: accounts owned, at-risk accounts, open tasks and overdue tasks. Updates when work is reassigned or done. |
 | 16 | Churn curve from real churn dates | Could | Share of new accounts still active from day 0 to 90, and losses per week, computed from actual churn dates. |
 
-In the prototype, nothing is saved: confirmations, comments, touchpoints and reassignments disappear on reload, and loading is simulated with a timer. My week can only open the tracker list, not a specific account page.
+In the prototype, nothing is saved: confirmations, comments, touchpoints and reassignments disappear on reload. Screens load their data from JSON files, so the loading and error states are real; the empty and partial-data states are shown through a preview switch. My week can only open the tracker list, not a specific account page.
 
 ## Data & events
 
-The product reads accounts from three systems and writes its own milestone, touchpoint and comment records. In the prototype, every one of these is typed into the screen's code.
+The product reads accounts from three systems and writes its own milestone, touchpoint and comment records. In the prototype, all of this is sample data in JSON files, grouped by feature; the screens load them when they open and never write back.
 
 **Data**
 
-| Entity | Key fields | Source in production | In the prototype |
-|---|---|---|---|
-| Account | ID, name, segment, sign-up date, owner | CRM | 7 fictional accounts from the churn dashboard's generated sample |
-| ARR | Annual contract value | Billing | Sample values |
-| Product activity | Workflow created, step handed off, step completed by a teammate, seats active, schedule set | Product analytics | Made up per account |
-| Milestone | Account, milestone 1–5, state, confirmed by, day, source | This tool | Made up; lost on reload |
-| Touchpoint | Account, day, type, outcome, note, due day, owner | This tool, plus email and calendar logs if connected | Made up; lost on reload |
-| Comment | Account, author, day, linked milestone, text | This tool | Made up; lost on reload |
-| Churn | Account, churn date, reason | CRM or billing | Only the 30% total is real; the curve's shape comes from the generated sample |
+| Entity | Key fields | Source in production | In the prototype | Prototype file |
+|---|---|---|---|---|
+| Account | ID, name, segment, sign-up date, owner | CRM | 7 fictional accounts from the churn dashboard's generated sample | `shared/data/accounts.json` |
+| ARR | Annual contract value | Billing | Sample values | `shared/data/accounts.json` |
+| Product activity | Workflow created, step handed off, step completed by a teammate, seats active, schedule set | Product analytics | Made up per account | `shared/data/accounts.json` |
+| Milestone | Account, milestone 1–5, state, confirmed by, day, source | This tool | Made up; new confirmations lost on reload | `shared/data/accounts.json`, definitions in `shared/data/baseline.json` |
+| Touchpoint | Account, day, type, outcome, note, due day, owner | This tool, plus email and calendar logs if connected | Made up; new ones lost on reload | `shared/data/accounts.json` |
+| Comment | Account, author, day, linked milestone, text | This tool | Made up; new ones lost on reload | `shared/data/accounts.json` |
+| Team | Members who can own accounts and tasks | Directory or CRM users | Role names, not people | `shared/data/team.json` |
+| Baseline | 90-day churn, activation rate, seats per account, quotes, hypothesis, goals | Analytics and research | Given by the project owner (real) | `shared/data/baseline.json` |
+| Monthly cohorts | Accounts, week-one and week-three activation, seats, churn per sign-up month | Computed from the above | Illustrative | `insights/data/cohorts.json` |
+| Churn | Account, churn date, reason | CRM or billing | Only the 30% total is real; the curve's shape comes from the generated sample | `insights/data/churn.json` |
 
 **Events**
 
@@ -117,6 +120,35 @@ The product reads accounts from three systems and writes its own milestone, touc
 
 The event names are proposals. None of these events exists in the prototype, and none has been checked against what the product or CRM records today.
 
+**Prototype structure**
+
+Each screen is one component named after its screen, grouped by feature. Data lives only in the JSON files; the rules (at-risk flag, needs a touchpoint, next-touchpoint text, task grouping) are small named functions in each component; the rest of each component only formats what the rules return.
+
+```
+project/
+├── overview/Overview.dc.html
+├── accounts/
+│   ├── AccountTracker.dc.html   loads accounts, applies the rules, holds every change
+│   └── AccountPage.dc.html      display only; shown inside the Account tracker
+├── my-week/MyWeek.dc.html       tasks worked out from the shared account data
+├── insights/
+│   ├── ActivationTrend.dc.html
+│   ├── ChurnCurve.dc.html
+│   └── data/  cohorts.json · churn.json
+└── shared/data/  accounts.json · baseline.json · team.json
+```
+
+| Screen | Component | Reads |
+|---|---|---|
+| Overview | `overview/Overview.dc.html` | `shared/data/baseline.json` |
+| Account tracker | `accounts/AccountTracker.dc.html` | `shared/data/accounts.json`, `shared/data/baseline.json` |
+| Account page | `accounts/AccountPage.dc.html` | Nothing directly: one account passed in by the Account tracker |
+| My week | `my-week/MyWeek.dc.html` | `shared/data/accounts.json`, `shared/data/team.json` |
+| Activation trend | `insights/ActivationTrend.dc.html` | `insights/data/cohorts.json`, `shared/data/baseline.json` |
+| Churn curve | `insights/ChurnCurve.dc.html` | `insights/data/churn.json`, `shared/data/baseline.json` |
+
+The Account page sits inside the Account tracker because separate screens in the prototype can't pass along which account was picked.
+
 **What is real and what is mocked**
 
 | Real (given by the project owner) | Mocked |
@@ -125,7 +157,7 @@ The event names are proposals. None of these events exists in the prototype, and
 | Both customer quotes | Every touchpoint, milestone state, comment and task owner |
 | The hypothesis and its 80% target | Every monthly figure on the activation trend, and the guided path's September start |
 | | The churn curve's shape and its monthly and weekly figures |
-| | Loading, errors and missing data, which come from a timer and a preview switch |
+| | The empty and partial-data states, shown through a preview switch |
 
 ## Open questions
 
