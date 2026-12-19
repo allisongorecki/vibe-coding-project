@@ -14,8 +14,8 @@ Supabase (Postgres). Migration, seed and setup steps: [supabase/](supabase/READM
 
 | Entity | Key fields | Notes |
 |---|---|---|
-| `team_members` | id, user_id → auth.users, display_name, role (csm, onboarding_lead, solutions_engineer, admin), active | Replaces team.json and the hard-coded "You" |
-| `accounts` | id ('ACC-1447'), crm_id, billing_id, product_id, name, signed_up_on, arr, seats_active, path_week, owner_id, churned_on | Written by the CRM/billing/product sync; day = today − signed_up_on |
+| `team_members` | id, user_id → auth.users, email, display_name, role (csm, onboarding_lead, solutions_engineer, admin), active | Replaces team.json and the hard-coded "You" |
+| `accounts` | id ('ACC-1447'), crm_id, billing_id, product_id, name, signed_up_on, arr, seats_active, path_week, owner_id, user_id, churned_on | Written by the CRM/billing/product sync; day = today − signed_up_on |
 | `milestone_definitions` | id (m1–m5), position, title, due_day, counts_for_activation | m2–m4 count toward week-three activation |
 | `milestone_confirmations` | account_id, milestone_id, reached_on, source, customer_agrees, note, confirmed_by, confirmed_at | One per account and milestone; a person and the customer's agreement required (except m1) |
 | `product_signals` | account_id, milestone_id, detected_on, note, status (open, confirmed, dismissed) | "Needs confirming"; closes automatically on confirmation |
@@ -29,13 +29,14 @@ Supabase (Postgres). Migration, seed and setup steps: [supabase/](supabase/READM
 
 _Who can see / do what? Where are the auth boundaries?_
 
-Row level security is on for every table.
+Email and password sign-up and login through Supabase Auth, with email confirmation. Page: [app/](app/index.html). Row level security is on for every table.
 
+- **You see only records where `user_id` matches your session.** Every account and account-linked record (confirmations, product signals, touchpoints, planned touchpoints, comments) has a `user_id` = the login of the account's owner, set by database triggers, never by the browser.
 - **Anonymous visitors:** nothing.
-- **Signed in, but not on the team:** nothing. Access needs a row in `team_members` linked to the login and marked active.
-- **Team members:** read everything; confirm milestones, log touchpoints and comment only as themselves; plan, reassign and mark touchpoints done; dismiss product signals; change an account's owner, but no other account field.
-- **Comment authors:** only they can edit or delete their comments.
-- **Admins:** manage the team and undo a milestone confirmation.
+- **Signed-in users:** read and write only on their own accounts; confirm, log and comment only as themselves; edit or delete only their own comments; see only their own team member row and may change only their display name.
+- **Hand-off:** `reassign_account()` moves an account and all its records to a colleague; the previous owner loses access.
+- **Reference data** (milestone definitions, baseline metrics, quotes): readable by any signed-in user.
+- **Roles:** every sign-up is a `csm`; admins are set in the database only. Admins may undo a confirmation on their own accounts.
 - **Sync job (service role, server-side only):** writes account details and product signals. The service key never goes to the browser.
 
 ## Edge cases hardened
