@@ -1,0 +1,646 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Retention Engine</title>
+<meta name="claude:search" content="A working app for an enterprise onboarding team, backed by a hosted database, opening on an email and password sign-in page: an overview of the retention baseline, an account tracker with at-risk flags, an account page to confirm milestones, log touchpoints and comment, a weekly task list, and activation and churn charts. Each signed-in person sees only their own accounts. Confluence-style tables with a top menu; also called a customer success tracker or onboarding CRM.">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#1d2125);--soft:light-dark(#f7f8f9,#22272b);--ink:light-dark(#172b4d,#dee4ea);--sub:light-dark(#44546f,#9fadbc);--line:light-dark(#dfe1e6,#38414a);--blue:light-dark(#0c66e4,#579dff);--bluebg:light-dark(#e9f2ff,#1c2b41);--red:light-dark(#ae2e24,#fd9891);--redbg:light-dark(#ffeceb,#42221f);--amb:light-dark(#7f5f01,#f5cd47);--ambbg:light-dark(#fff7d6,#3d3008);--grn:light-dark(#216e4e,#7ee2b8);--grnbg:light-dark(#dcfff1,#1c3329)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;overflow-x:clip}
+button,select,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer;border:0;border-radius:3px;padding:8px 12px;min-height:36px;background:light-dark(#f1f2f4,#2c333a);font-weight:500}
+button.pri{background:var(--blue);color:light-dark(#fff,#1d2125)}button:disabled{opacity:.55;cursor:default}
+button.lnk{background:none;color:var(--blue);padding:0;min-height:0}button.danger{background:var(--redbg);color:var(--red)}
+a{color:var(--blue)}:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+input,select,textarea{font-size:16px;border:2px solid var(--line);border-radius:3px;padding:6px 8px;background:var(--bg);width:100%}
+.scroll{overflow-x:auto}.hint{color:var(--sub);font-size:13px}
+.flag{font-size:11px;font-weight:700;padding:2px 5px;border-radius:3px;text-transform:uppercase;white-space:nowrap}
+.f-no_aha{background:var(--redbg);color:var(--red)}.f-buyer{background:var(--ambbg);color:var(--amb)}.f-ok{background:var(--grnbg);color:var(--grn)}.f-fu{background:var(--bluebg);color:var(--blue)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--sub)}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<style>
+header{border-bottom:1px solid var(--line);padding:0 24px;display:flex;flex-wrap:wrap;gap:4px 24px;align-items:center;justify-content:space-between}
+header b{font-size:16px;padding:12px 0}
+nav{display:flex;gap:4px;overflow-x:auto;flex:1}
+nav a{padding:14px 10px;color:var(--sub);text-decoration:none;font-weight:500;white-space:nowrap;border-bottom:3px solid transparent}
+nav a.on{color:var(--blue);border-color:var(--blue)}
+main{max-width:1240px;margin:0 auto;padding:24px 16px 48px}
+h1{font-size:32px;line-height:1.1;margin:0 0 6px}h2{font-size:20px;margin:28px 0 10px}h3{font-size:15px;margin:0 0 10px}
+.top{display:flex;flex-wrap:wrap;gap:12px;align-items:end;justify-content:space-between;margin-bottom:16px}
+#msg{margin:0 0 12px;padding:8px 12px;border-radius:3px;background:var(--redbg);color:var(--red)}
+table{width:100%;border-collapse:collapse}
+th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:12px;color:var(--sub);background:var(--soft);font-weight:600}
+tr.click{cursor:pointer}tr.click:hover{background:var(--soft)}
+.name{font-weight:600}.late{color:var(--red);font-weight:600}
+.empty{border:1px dashed var(--line);border-radius:3px;padding:32px;text-align:center}.empty p{margin:0 0 12px}
+.note{background:var(--soft);border:1px solid var(--line);border-radius:3px;padding:8px 12px;font-size:13px;color:var(--sub);margin-bottom:16px}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+.card{border:1px solid var(--line);border-radius:3px;padding:14px 16px}
+.card .v{font-size:32px;font-weight:700;line-height:1.1}.card .l{font-weight:600;margin-bottom:4px}
+.callout{border-left:4px solid var(--blue);background:var(--bluebg);padding:12px 16px;border-radius:0}
+blockquote{margin:0;border-left:3px solid var(--line);padding:4px 14px;font-style:italic}
+</style>
+<header>
+  <b>The Retention Engine</b>
+  <nav id="nav" aria-label="Screens">
+    <a href="#overview">Overview</a><a href="#tracker">Account tracker</a><a href="#my-week">My week</a><a href="#activation">Activation trend</a><a href="#churn">Churn curve</a>
+  </nav>
+  <span class="hint"><span id="who">Connecting…</span> <button class="lnk" id="signOut" hidden style="margin-left:8px">Sign out</button></span>
+</header>
+<main>
+  <div id="msg" role="status" hidden></div>
+  <div id="view"><p class="hint">Loading…</p></div>
+</main>
+
+<style>
+.ms{display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:4px 10px;padding:10px 0;border-top:1px solid var(--line)}.ms:first-of-type{border:0}
+.dot{width:20px;height:20px;border-radius:50%;border:2px solid var(--line);margin-top:2px}.dot.ok{background:var(--grn);border-color:var(--grn)}.dot.det{border-color:var(--amb);border-style:dashed}
+.form{display:grid;gap:8px;grid-column:2/4;background:var(--soft);padding:12px;border-radius:3px;margin-top:6px}
+.row2{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px}
+label{font-size:12px;font-weight:600;color:var(--sub)}
+.chk{display:flex;gap:8px;align-items:center;font-size:14px;color:var(--ink);font-weight:400}.chk input{width:auto}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:24px}
+.box{border:1px solid var(--line);border-radius:3px;padding:16px 20px;margin-bottom:16px}
+.log{list-style:none;margin:0;padding:0}.log li{padding:8px 0;border-top:1px solid var(--line);font-size:14px}.log li:first-child{border:0}
+.task{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;padding:10px 0;border-top:1px solid var(--line)}
+.type{font-size:11px;font-weight:700;padding:2px 5px;border-radius:3px;background:var(--soft);color:var(--sub);text-transform:uppercase}
+.chart{width:100%;height:auto;display:block}
+.chart text{fill:var(--sub);font-size:12px}
+.auth{max-width:420px;margin:48px auto;border:1px solid var(--line);border-radius:3px;padding:28px}
+.auth h1{font-size:26px}.auth form{display:grid;gap:4px;margin-top:16px}.auth label{margin-top:10px}.auth .pri{margin-top:18px;width:100%;min-height:44px}
+.auth .err{background:var(--redbg);color:var(--red);padding:8px 12px;border-radius:3px;margin-top:12px}.auth .ok{background:var(--grnbg);color:var(--grn);padding:8px 12px;border-radius:3px;margin-top:12px}
+.switch{text-align:center;margin-top:16px;color:var(--sub);font-size:14px}
+.sk{display:inline-block;max-width:100%;border-radius:3px;background:linear-gradient(90deg,var(--soft) 0%,var(--line) 50%,var(--soft) 100%);background-size:200% 100%;animation:sk 1.2s linear infinite;vertical-align:middle}
+@keyframes sk{to{background-position:-200% 0}}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.inl-err{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between;background:var(--redbg);color:var(--red);border-radius:3px;padding:10px 14px;margin:0 0 12px}
+.inl-err button{background:var(--bg);color:var(--red)}
+.inl-note{background:var(--bluebg);color:var(--blue);border-radius:3px;padding:8px 12px;margin:0 0 12px;font-size:14px}
+.sortb{background:none;padding:0;min-height:0;font:inherit;font-weight:600;color:inherit;display:inline-flex;gap:4px;align-items:center}.sortb:hover{color:var(--blue)}
+.pager{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;justify-content:flex-end;padding:12px 0}
+.empty h2{font-size:20px}.empty .pri{min-height:44px;padding:10px 20px}
+.tabs{display:flex;gap:4px;flex-wrap:wrap;margin-bottom:12px}.tabs button.on{background:var(--blue);color:light-dark(#fff,#1d2125)}
+</style>
+
+<script type="module">
+{
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const say = (t) => { $('msg').textContent = t; $('msg').hidden = !t; };
+const VIEWS = ['overview', 'tracker', 'my-week', 'activation', 'churn'];
+
+const TAB = Math.random().toString(36).slice(2, 10); // this browser tab, for last-write-wins stamps
+const S = { sort: { key: 'day', dir: 'desc' }, refErr: {}, loadErr: null, slow: false, timer: 0, profileErr: false, saveErr: null, lastSave: null, formErr: '', remoteNote: '', page: { tracker: 1, tp: 1, cm: 1 }, authed: false, profile: undefined, authMode: 'signin', authMsg: null, authBusy: false, fails: 0, lockUntil: 0, stop: null, db: null, uid: null, col: null, rows: new Map(), ref: {}, confirmed: false, signedOut: '', form: null, busy: new Set(), clearArm: false, metric: 'w1', churnMode: 'active', pending: false };
+
+// ---- Dates: day N of onboarding, from the local calendar date ----
+const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const todayStr = () => ymd(new Date());
+const parseDay = (s) => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
+const addDays = (s, n) => { const d = parseDay(s); d.setDate(d.getDate() + n); return ymd(d); };
+const dayOf = (a) => a.signedUpOn ? Math.round((parseDay(todayStr()) - parseDay(a.signedUpOn)) / 864e5) : null;
+
+// ---- Rules (same as the prototype's) ----
+const ACT = ['m2', 'm3', 'm4'];
+const ahaReached = (a) => !!(a.milestones?.m2 || a.detected?.m2);
+function flagOf(a) {
+  const day = dayOf(a);
+  if (!ahaReached(a) && day >= 7) return 'no_aha';
+  if (ahaReached(a) && (a.seats ?? 0) <= 1 && day >= 8) return 'buyer';
+  return 'ok';
+}
+const needsTouchpoint = (a) => !a.nextTouchpoint || a.nextTouchpoint.due <= dayOf(a) + 1;
+const followedUp = (a) => flagOf(a) !== 'ok' && a.followUpDay != null && !needsTouchpoint(a);
+const atRisk = (a) => flagOf(a) !== 'ok' && !followedUp(a);
+const actDone = (a) => ACT.filter((m) => a.milestones?.[m]).length;
+const week1 = (a) => !!(a.milestones?.m2 && a.milestones.m2.day <= 7);
+const week3 = (a) => ACT.every((m) => a.milestones?.[m] && a.milestones[m].day <= 21);
+const FLAG = { no_aha: ['No aha yet', 'f-no_aha'], buyer: ['Buyer only', 'f-buyer'], ok: ['On track', 'f-ok'] };
+const flagHtml = (a) => { const [l, c] = followedUp(a) ? ['Followed up', 'f-fu'] : FLAG[flagOf(a)]; return `<span class="flag ${c}">${l}</span>`; };
+const money = (n) => n == null ? '—' : '$' + Math.round(n / 1000) + 'k';
+const whoLabel = (w) => w === S.uid ? 'You' : (w || 'Someone');
+const pct = (n, d) => d ? Math.round((n / d) * 100) : null;
+const list = () => [...S.rows.values()].sort((a, b) => (dayOf(b) ?? 0) - (dayOf(a) ?? 0));
+
+function tasksFor(a) {
+  const out = [], day = dayOf(a), n = a.nextTouchpoint, done = a.doneTasks || {};
+  if (n) {
+    const gap = n.due - day, id = `next-${n.due}`;
+    const group = gap < 0 ? 'over' : gap <= 1 ? 'tom' : gap <= 7 ? 'later' : null;
+    if (group && !done[id]) out.push({ a, id, group, type: n.type, task: n.detail || n.title,
+      when: gap < 0 ? `Due day ${n.due} · ${-gap} day${gap === -1 ? '' : 's'} overdue` : gap === 0 ? `Due day ${n.due} · today` : gap === 1 ? `Due day ${n.due} · tomorrow` : `Due day ${n.due} · in ${gap} days` });
+  }
+  Object.entries(a.detected || {}).forEach(([m, d]) => {
+    if (!a.milestones?.[m] && !done['confirm-' + m]) out.push({ a, id: 'confirm-' + m, group: 'conf', type: 'Confirm', task: d.note, when: `Spotted ${day - d.day} days ago` });
+  });
+  return out;
+}
+
+// ---- Boot: who is signed in, the shared reference data, then your own accounts ----
+async function boot() {
+  S.db = await claude.use('db');
+  const user = await claude.use('user');
+  if (!S.db || !user) { S.signedOut = 'Sign in to claude.ai to use The Retention Engine.'; return render(); }
+  S.uid = await user.id();
+  if (!S.uid) { S.signedOut = 'Sign in to claude.ai to use The Retention Engine. Your records are kept under your user ID.'; return render(); }
+  const me = await user.me();
+  $('who').textContent = `Signed in as ${me.name || 'you'}`;
+  loadRefs();
+  // Your sign-in record: email + salted password hash, in your private space
+  S.profileRef = S.db.doc(`data/users/${S.uid}/profile`);
+  await loadProfile();
+}
+
+function loadRefs() {
+  for (const k of ['milestones', 'baseline', 'cohorts', 'churn']) {
+    if (S.ref[k]) continue;
+    S.refErr[k] = false;
+    S.db.doc('reference/' + k).get().then((d) => { S.ref[k] = d.exists ? d.data() : null; render(); }).catch(() => { S.refErr[k] = true; render(); });
+  }
+  clearTimeout(S.refTimer); S.refSlow = false;
+  S.refTimer = setTimeout(() => { if (['milestones', 'baseline', 'cohorts', 'churn'].some((k) => S.ref[k] === undefined)) { S.refSlow = true; render(); } }, 10000);
+}
+
+async function loadProfile() {
+  try { const d = await S.profileRef.get(); S.profile = d.exists ? d.data() : null; S.profileErr = false; }
+  catch { S.profileErr = true; render(true); return; }
+  if (S.profile === null) S.authMode = 'signup';
+  try { if (S.profile && sessionStorage.getItem('re-session') === S.uid) S.authed = true; } catch {}
+  if (S.authed) startData();
+  render(true);
+}
+
+// ---- Your accounts: loaded only after you sign in ----
+function startData() {
+  if (S.stop) return;
+  // Your own records only: your private path, and user_id = your session's id
+  S.col = S.db.collection(`data/users/${S.uid}/lists/accounts`);
+  S.loadErr = null; S.slow = false; armTimer();
+  S.stop = S.col.where('user_id', '==', S.uid).onSnapshot((snap) => {
+    // last write wins: whatever the server holds now is what everyone sees
+    snap.docChanges().forEach((c) => {
+      const d = c.doc.data();
+      if (c.type === 'modified' && d?.updatedBy && d.updatedBy !== TAB && c.doc.id === route().id) S.remoteNote = 'This account was just changed in another tab or device. You are seeing the latest version; if you both edit the same field, the last save wins.';
+    });
+    S.rows = new Map(snap.docs.map((d) => [d.id, d.data()]));
+    if (!snap.metadata.fromCache) { S.confirmed = true; S.slow = false; S.loadErr = null; clearTimeout(S.timer); }
+    render();
+  }, (e) => { clearTimeout(S.timer); S.stop = null; S.slow = false; S.loadErr = e.code === 'revoked' ? 'Access to your data ended.' : "Couldn't load your accounts."; render(true); });
+}
+function armTimer() { clearTimeout(S.timer); S.timer = setTimeout(() => { if (!S.confirmed) { S.slow = true; render(); } }, 10000); }
+
+// Retry: re-read what failed; a live listener is never opened twice
+function retry() {
+  say('');
+  if (S.profileErr) { S.profileErr = false; render(true); loadProfile(); return; }
+  loadRefs();
+  if (S.authed && !S.stop) startData();
+  else if (S.slow) { S.slow = false; armTimer(); }
+  render(true);
+}
+
+// ---- Router ----
+function route() {
+  const h = location.hash.slice(1);
+  if (h.startsWith('account-')) return { view: 'account', id: h.slice(8) };
+  return { view: VIEWS.includes(h) ? h : 'tracker' };
+}
+addEventListener('hashchange', () => { S.form = null; S.formErr = ''; S.remoteNote = ''; S.saveErr = null; S.page.tp = 1; S.page.cm = 1; render(true); scrollTo(0, 0); });
+
+function render(force) {
+  // don't wipe a form someone is typing in; redraw when they leave it
+  if (!force && document.activeElement?.closest?.('#view form')) { S.pending = true; return; }
+  S.pending = false;
+  const r = route();
+  document.querySelectorAll('#nav a').forEach((a) => a.classList.toggle('on', a.getAttribute('href') === '#' + (r.view === 'account' ? 'tracker' : r.view)));
+  if (S.signedOut) { $('view').innerHTML = `<h1>The Retention Engine</h1><p class="hint">${esc(S.signedOut)}</p>`; $('who').textContent = 'Not signed in'; return; }
+  $('nav').hidden = !S.authed; $('signOut').hidden = !S.authed; $('who').hidden = !S.authed;
+  if (!S.authed) { $('view').innerHTML = authPage(); return; }
+  const V = { overview, tracker, 'my-week': myWeek, activation, churn, account };
+  $('view').innerHTML = V[r.view](r);
+}
+document.addEventListener('focusout', () => setTimeout(() => { if (S.pending && !document.activeElement?.closest?.('#view form')) render(); }, 0));
+
+// Skeletons
+const rng = (n) => Array.from({ length: n }, (_, i) => i);
+const skLine = (w, h = 14) => `<span class="sk" style="width:${w};height:${h}px"></span>`;
+const skTable = (rows = 6, cols = 6) => `<div class="scroll" aria-busy="true"><span class="sr">Loading…</span><table><thead><tr>${rng(cols).map(() => `<th>${skLine('55%', 10)}</th>`).join('')}</tr></thead>
+  <tbody>${rng(rows).map(() => `<tr>${rng(cols).map((c) => `<td>${skLine(c ? '50%' : '75%')}${c ? '' : '<br>' + skLine('35%', 10)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+const skCards = (n = 3) => `<div class="cards" aria-busy="true">${rng(n).map(() => `<div class="card">${skLine('55%', 12)}<div style="height:10px"></div>${skLine('40%', 30)}<div style="height:8px"></div>${skLine('85%', 10)}</div>`).join('')}</div>`;
+const skBlock = (h = 240) => `<div class="box" aria-busy="true">${skLine('100%', h)}</div>`;
+const skList = (n = 4) => rng(n).map(() => `<div class="task"><div>${skLine('40%')}<div style="height:6px"></div>${skLine('80%', 12)}</div><div>${skLine('90px', 32)}</div></div>`).join('');
+const skHead = () => `${skLine('260px', 30)}<div style="height:8px"></div>${skLine('380px', 12)}<div style="height:20px"></div>`;
+
+// Inline errors with Retry
+const errBox = (t, act = 'retry') => `<div class="inl-err" role="alert"><div><b>Loading error.</b> ${esc(t)}</div><button data-do="${act}">Retry</button></div>`;
+const fe = () => S.formErr ? `<div class="inl-err" role="alert" style="margin:4px 0 0">${esc(S.formErr)}</div>` : '';
+const bad = (t) => { S.formErr = t; render(true); };
+// Your accounts: skeleton while loading, inline error + Retry if it fails
+const gate = (html, skel) => {
+  if (S.loadErr) return errBox(S.loadErr) + (S.rows.size ? html : '');
+  if (!S.confirmed && !S.rows.size) return (S.slow ? errBox('This is taking longer than usual. Check your connection.') : '') + skel;
+  return html;
+};
+// Shared reference data for a screen
+const refGate = (k, title, skel) => S.refErr[k] ? `<h1>${title}</h1>${errBox("Couldn't load this screen's data.")}`
+  : S.ref[k] === null ? `<h1>${title}</h1><div class="empty"><p><b>No data yet.</b> The reference data for this screen hasn't been added.</p></div>`
+  : (S.refSlow ? errBox('This is taking longer than usual. Check your connection.') : '') + skHead() + skel;
+
+// Active empty state: Get started
+const newAccountForm = () => `<form class="box" data-act="new"><h3>Add an enterprise account</h3>
+  <div class="row2"><div><label for="naName">Company name</label><input id="naName" maxlength="80" autocomplete="organization"></div>
+  <div><label for="naDate">Signed up on</label><input id="naDate" type="date" max="${todayStr()}" value="${todayStr()}"></div>
+  <div><label for="naArr">ARR (USD)</label><input id="naArr" type="number" min="0" step="1000" inputmode="numeric"></div>
+  <div><label for="naSeats">Seats active</label><input id="naSeats" type="number" min="0" value="1" inputmode="numeric"></div></div>
+  ${fe()}<div style="margin-top:12px"><button class="pri">Add account</button> <button type="button" class="lnk" data-cancel>Cancel</button></div></form>`;
+const emptyBox = () => S.form === 'new' ? newAccountForm() : `<div class="empty"><h2 style="margin:0 0 6px">Track your first enterprise account</h2>
+  <p class="hint">Add an account you're onboarding. You'll see its risk flag, its milestones and its next touchpoint here.</p>
+  <button class="pri" data-open="new">Get started</button>
+  <p class="hint" style="margin:12px 0 0">or <button class="lnk" data-do="seed">load 7 sample accounts</button> to explore first</p></div>`;
+
+// Pagination
+const PER = { tracker: 10, tp: 5, cm: 5 };
+function paginate(key, items) {
+  const per = PER[key], pages = Math.max(1, Math.ceil(items.length / per)), p = Math.min(Math.max(1, S.page[key] || 1), pages);
+  S.page[key] = p;
+  const html = items.length ? `<nav class="pager" aria-label="Pages"><span class="hint">${(p - 1) * per + 1}–${Math.min(p * per, items.length)} of ${items.length}</span>
+    <button data-page="${key}|${p - 1}" ${p <= 1 ? 'disabled' : ''}>‹ Previous</button><span class="hint">Page ${p} of ${pages}</span>
+    <button data-page="${key}|${p + 1}" ${p >= pages ? 'disabled' : ''}>Next ›</button></nav>` : '';
+  return { items: items.slice((p - 1) * per, p * per), html };
+}
+
+// Lists stored by id (new) plus the older arrays: each item merges on its own, so simultaneous adds both survive
+const tpsOf = (a) => [...(a.touchpoints || []), ...Object.values(a.touchpointsById || {}).sort((x, y) => (x.at > y.at ? 1 : -1))];
+const cmsOf = (a) => [...Object.values(a.commentsById || {}).sort((x, y) => (x.at < y.at ? 1 : -1)), ...(a.comments || [])];
+const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+
+// ---- Sign in / create account: the entry point ----
+function authPage() {
+  if (S.profileErr) return `<div class="auth"><h1>Sign in</h1>${errBox("Couldn't reach the server.")}</div>`;
+  if (S.profile === undefined) return `<div class="auth" aria-busy="true">${skLine('60%', 26)}<div style="height:12px"></div>${skLine('90%', 12)}<div style="height:24px"></div>${skLine('20%', 10)}<div style="height:6px"></div>${skLine('100%', 38)}<div style="height:14px"></div>${skLine('25%', 10)}<div style="height:6px"></div>${skLine('100%', 38)}<div style="height:20px"></div>${skLine('100%', 44)}</div>`;
+  const m = S.authMode, T = { signin: ['Sign in', 'Sign in'], signup: ['Create your account', 'Create account'], reset: ['Set a new password', 'Save new password'] }[m];
+  return `<div class="auth"><h1>${T[0]}</h1>
+    <div class="hint">${m === 'signup' ? 'Enter your work email and choose a password to start using The Retention Engine.' : m === 'reset' ? 'Enter the email you signed up with and a new password.' : 'Welcome back to The Retention Engine.'}</div>
+    <form data-act="auth" novalidate>
+      <label for="authEmail">Email</label><input id="authEmail" type="email" autocomplete="email" required>
+      <label for="authPw">${m === 'signin' ? 'Password' : 'New password'}</label><input id="authPw" type="password" autocomplete="${m === 'signin' ? 'current-password' : 'new-password'}" minlength="8" required>
+      ${m !== 'signin' ? '<div class="hint">At least 8 characters.</div>' : ''}
+      <button class="pri" ${S.authBusy ? 'disabled' : ''}>${S.authBusy ? 'Please wait…' : T[1]}</button>
+    </form>
+    ${S.authMsg ? `<div class="${S.authMsg[0]}" role="status">${esc(S.authMsg[1])}</div>` : ''}
+    ${m === 'signin' ? `<div class="switch">New here? <button class="lnk" data-auth="signup">Create an account</button><br><button class="lnk" data-auth="reset" style="margin-top:8px">Forgot your password?</button></div>`
+      : `<div class="switch">Already have an account? <button class="lnk" data-auth="signin">Sign in</button></div>`}</div>`;
+}
+
+const b64 = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf)));
+const unb64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+async function hashPw(pw, salt) {
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(pw), 'PBKDF2', false, ['deriveBits']);
+  return b64(await crypto.subtle.deriveBits({ name: 'PBKDF2', salt: unb64(salt), iterations: 210000, hash: 'SHA-256' }, key, 256));
+}
+const sameStr = (a, b) => { if (a.length !== b.length) return false; let d = 0; for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i); return d === 0; };
+
+async function submitAuth() {
+  const email = $('authEmail').value.trim().toLowerCase(), pw = $('authPw').value, m = S.authMode;
+  const fail = (t) => { S.authMsg = ['err', t]; render(true); };
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return fail('Enter a valid email address.');
+  if (!pw) return fail('Enter your password.');
+  if (m !== 'signin' && pw.length < 8) return fail('Password must be at least 8 characters.');
+  if (Date.now() < S.lockUntil) return fail(`Too many attempts. Try again in ${Math.ceil((S.lockUntil - Date.now()) / 1000)} seconds.`);
+  if (!crypto?.subtle) return fail('This browser can\'t sign you in securely. Try another browser.');
+  S.authBusy = true; S.authMsg = null; render(true);
+  try {
+    if (m === 'signin') {
+      if (!S.profile) { S.authMode = 'signup'; return fail('No account yet. Create one with your email and a password.'); }
+      const ok = sameStr(email, S.profile.email) && sameStr(await hashPw(pw, S.profile.salt), S.profile.hash);
+      if (!ok) { if (++S.fails >= 5) { S.lockUntil = Date.now() + 30000; S.fails = 0; } return fail('Email or password is wrong.'); }
+    } else {
+      if (m === 'signup' && S.profile) { S.authMode = 'signin'; return fail('You already have an account. Sign in instead.'); }
+      if (m === 'reset' && (!S.profile || !sameStr(email, S.profile.email))) return fail('That email doesn\'t match your account.');
+      const salt = b64(crypto.getRandomValues(new Uint8Array(16)));
+      const rec = { email, salt, hash: await hashPw(pw, salt), user_id: S.uid, createdAt: S.profile?.createdAt || new Date().toISOString(), updatedAt: new Date().toISOString() };
+      await S.profileRef.set(rec);
+      S.profile = rec;
+    }
+    S.fails = 0; S.authed = true; S.authMsg = null;
+    try { sessionStorage.setItem('re-session', S.uid); } catch {}
+    startData();
+    location.hash = 'tracker';
+  } catch (e) {
+    fail(e?.code === 'invalid_argument' ? 'You need Contributor access to create an account here. Ask the owner to change your access.' : 'Couldn\'t reach the server. Check your connection and try again.');
+  } finally { S.authBusy = false; render(true); }
+}
+
+$('signOut').addEventListener('click', () => {
+  try { sessionStorage.removeItem('re-session'); } catch {}
+  S.authed = false; S.authMode = 'signin'; S.authMsg = ['ok', 'You have signed out.'];
+  if (S.stop) { S.stop(); S.stop = null; }
+  S.rows = new Map(); S.confirmed = false;
+  history.replaceState(null, '', location.pathname + location.search);
+  render(true);
+});
+
+// ---- Overview ----
+function overview() {
+  const b = S.ref.baseline, ms = (S.ref.milestones?.items || []).filter((m) => m.inOverview);
+  if (!b) return refGate('baseline', 'Overview', `<div class="box">${skLine('100%', 40)}</div>${skCards(3)}<div style="height:24px"></div>${skTable(4, 3)}`);
+  const TONE = { bad: 'var(--red)', warn: 'var(--amb)' };
+  const L = list(), past7 = L.filter((a) => dayOf(a) >= 7), past21 = L.filter((a) => dayOf(a) >= 21);
+  const live = {
+    'Week-three activation': past21.length ? `${pct(past21.filter(week3).length, past21.length)}% (${past21.filter(week3).length} of ${past21.length})` : 'No account past day 21 yet',
+    'Week-one activation': past7.length ? `${pct(past7.filter(week1).length, past7.length)}% (${past7.filter(week1).length} of ${past7.length})` : 'No account past day 7 yet',
+    'Seats active / account': L.length ? (L.reduce((s, a) => s + (a.seats || 0), 0) / L.length).toFixed(1) : '—',
+    '90-day churn': L.length ? `${L.filter((a) => a.churnedOn).length} of ${L.length} churned so far` : '—',
+  };
+  return `<h1>Overview</h1><p class="hint">Why new accounts leave, and what the onboarding team tracks to stop it.</p>
+    <div class="callout" style="margin:16px 0">${esc(b.hypothesis)}</div>
+    <h2>Where we start</h2>
+    <div class="cards">${b.metrics.map((m) => `<div class="card"><div class="l">${esc(m.label)}</div><div class="v" style="color:${TONE[m.tone] || 'inherit'}">${esc(m.value)}</div><div class="hint">${esc(m.note)}</div></div>`).join('')}</div>
+    <div class="cols" style="margin-top:16px">${b.quotes.map((q) => `<blockquote>“${esc(q.text)}”<div class="hint" style="font-style:normal">${esc(q.who)}, churned day ${esc(q.churnDay)}</div></blockquote>`).join('')}</div>
+    <h2>Activation milestones</h2>
+    <div class="scroll"><table class="stack"><thead><tr><th>By</th><th>Milestone</th><th>Why it matters</th></tr></thead>
+    <tbody>${ms.map((m) => `<tr><td><b>${esc(m.by)}</b></td><td>${esc(m.title)}: ${esc(m.detail)}</td><td>${esc(m.why)}</td></tr>`).join('')}</tbody></table></div>
+    <p class="hint">An account counts as activated in week three when milestones 2 to 4 are confirmed by day 21.</p>
+    <h2>Goals</h2>
+    <div class="scroll"><table class="stack"><thead><tr><th>Metric</th><th>Before</th><th>Your accounts now</th><th>Goal</th></tr></thead>
+    <tbody>${b.goals.map((g) => `<tr><td><b>${esc(g.metric)}</b></td><td>${esc(g.today)}</td><td>${esc(live[g.metric] ?? '—')}</td><td>${esc(g.goal)}</td></tr>`).join('')}</tbody></table></div>`;
+}
+
+// ---- Account tracker ----
+// Sorting: click a column header; click again to reverse
+const FLAG_RANK = (a) => followedUp(a) ? 2 : { no_aha: 0, buyer: 1, ok: 3 }[flagOf(a)];
+const SORTS = {
+  name: (a) => (a.name || '').toLowerCase(),
+  day: (a) => dayOf(a) ?? -1,
+  flag: FLAG_RANK,
+  next: (a) => a.nextTouchpoint ? a.nextTouchpoint.due - dayOf(a) : -1e9, // none scheduled first, then most overdue
+  ms: actDone,
+  arr: (a) => a.arr ?? -1,
+};
+const SORT_FIRST = { name: 'asc', day: 'desc', flag: 'asc', next: 'asc', ms: 'asc', arr: 'desc' };
+function sorted(L) {
+  const f = SORTS[S.sort.key], d = S.sort.dir === 'asc' ? 1 : -1;
+  return [...L].sort((a, b) => { const x = f(a), y = f(b); return (x < y ? -1 : x > y ? 1 : (a.name || '').localeCompare(b.name || '')) * (x === y ? 1 : d); });
+}
+const th = (key, label) => { const on = S.sort.key === key; return `<th aria-sort="${on ? (S.sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'}"><button class="sortb" data-sort="${key}">${label}<span aria-hidden="true">${on ? (S.sort.dir === 'asc' ? '▲' : '▼') : ''}</span></button></th>`; };
+
+function tracker() {
+  const L = sorted(list());
+  const risk = L.filter(atRisk).length, due = L.filter(needsTouchpoint).length;
+  const pg = paginate('tracker', L);
+  const body = !L.length ? emptyBox() : `${S.form === 'new' ? newAccountForm() : ''}<div class="scroll"><table class="stack">
+    <thead><tr>${th('name', 'Account')}${th('day', 'Day')}${th('flag', 'Flag')}${th('next', 'Next touchpoint')}${th('ms', 'Milestones')}${th('arr', 'ARR')}</tr></thead>
+    <tbody>${pg.items.map((a) => { const day = dayOf(a), n = a.nextTouchpoint, late = n ? day - n.due : 0; return `<tr class="click" data-go="account-${esc(a.id)}" tabindex="0">
+      <td><span class="name">${esc(a.name)}</span><div class="hint">${esc(a.id)}</div></td><td>${day ?? 'Sign-up date missing'}</td><td>${flagHtml(a)}</td>
+      <td>${n ? `Day ${esc(n.due)} · ${esc(n.title)}${late > 0 ? ` <span class="late">${late} day${late === 1 ? '' : 's'} overdue</span>` : ''}` : '<span class="late">None scheduled</span>'}</td>
+      <td>${actDone(a)} of 3</td><td>${money(a.arr)}</td></tr>`; }).join('')}</tbody></table></div>${pg.html}`;
+  return `<div class="top"><div><h1>Account tracker</h1><div class="hint">${S.confirmed ? `${L.length} account${L.length === 1 ? '' : 's'} · ${risk} at risk · ${due} need${due === 1 ? 's' : ''} a touchpoint` : S.loadErr ? '' : skLine('280px', 12)}</div></div>
+    ${L.length ? `<div style="display:flex;gap:8px;flex-wrap:wrap">${S.form === 'new' ? '' : '<button class="pri" data-open="new">Add account</button>'}<button class="danger" data-do="clear">${S.clearArm ? `Yes, delete ${L.length} accounts` : 'Delete all my data'}</button></div>` : ''}</div>
+    <div class="note">Your records are stored on the server under your user ID. Only you can see them: other people on this page, including its owner, see only their own.</div>
+    ${gate(body, skTable(6, 6))}`;
+}
+
+// ---- Account page ----
+function account(r) {
+  const a = S.rows.get(r.id);
+  if (!a) return gate(`<p><a href="#tracker">← Account tracker</a></p><h1>Account not found</h1><div class="empty"><p class="hint">It isn't one of your accounts, or it was deleted.</p><button class="pri" data-go="tracker">Back to your accounts</button></div>`,
+    `${skHead()}<div class="box">${rng(5).map(() => `<div class="ms">${skLine('20px', 20)}<div>${skLine('45%')}<div style="height:6px"></div>${skLine('70%', 11)}</div><div></div></div>`).join('')}</div><div class="cols">${skBlock(160)}${skBlock(160)}</div>`);
+  const day = dayOf(a), done = actDone(a), busy = S.busy.has(a.id) ? 'disabled' : '';
+  const defs = S.ref.milestones?.items || ['m1', 'm2', 'm3', 'm4', 'm5'].map((id) => ({ id, title: id, by: '' }));
+  const why = flagOf(a) === 'no_aha' ? ['No aha action yet.', 'A CSM call should walk the buyer through their first workflow live.'] : flagOf(a) === 'buyer' ? ['Only the buyer is using it.', 'Ask the buyer which two people run the workflow with them.'] : null;
+  const ms = defs.map((d) => {
+    const c = a.milestones?.[d.id], det = a.detected?.[d.id];
+    const status = c ? `Confirmed day ${esc(c.day)} by ${esc(whoLabel(c.by))} · ${esc(c.how)}` : det ? esc(det.note) : d.id === 'm5' ? 'Due before day 90.' : 'Not reached yet.';
+    const form = S.form === 'ms:' + d.id ? `<form class="form" data-act="confirm" data-m="${esc(d.id)}">
+        <div class="row2"><div><label for="src">How do you know?</label><select id="src"><option>Seen in the product</option><option>Customer said so on a call</option><option>Customer said so by email</option></select></div>
+        <div><label for="reached">Reached on day</label><input id="reached" type="number" min="0" max="${day}" value="${day}"></div></div>
+        <div><label for="note">Note (optional)</label><textarea id="note" rows="2" maxlength="2000"></textarea></div>
+        <label class="chk"><input id="agree" type="checkbox"> The customer agrees this milestone is reached</label>
+        ${fe()}<div><button class="pri" ${busy}>Confirm milestone</button> <button type="button" class="lnk" data-cancel>Cancel</button></div></form>` : '';
+    return `<div class="ms"><span class="dot ${c ? 'ok' : det ? 'det' : ''}"></span>
+      <div><b>${esc(d.title)}</b>${d.by ? ` <span class="hint">· ${esc(d.by)}</span>` : ''}<div class="hint">${status}</div></div>
+      <div>${c ? '' : `<button class="lnk" data-open="ms:${esc(d.id)}">Confirm</button>`}</div>${form}</div>`;
+  }).join('');
+  const tpP = paginate('tp', tpsOf(a).reverse()), cmP = paginate('cm', cmsOf(a));
+  const tps = tpP.items.map((t) => `<li><b>Day ${esc(t.day)} · ${esc(t.type)}</b> ${esc(t.text)}${t.outcome ? ` <span class="hint">· ${esc(t.outcome)}</span>` : ''}</li>`).join('')
+    || `<li><div class="empty" style="padding:20px"><p><b>No touchpoints yet.</b></p><button class="pri" data-open="tp">Log the first touchpoint</button></div></li>`;
+  const cms = cmP.items.map((c) => `<li><b>${esc(whoLabel(c.who))}</b> <span class="hint">· day ${esc(c.day)}${c.about && c.about !== 'general' ? ' · ' + esc(c.about) : ''}</span><div>${esc(c.text)}</div></li>`).join('')
+    || `<li class="hint">No comments yet. Write the first one above: what you learned, or what the customer agreed to.</li>`;
+  const saveErr = S.saveErr && S.saveErr.id === a.id ? `<div class="inl-err" role="alert"><div><b>Couldn't save.</b> ${esc(S.saveErr.msg)}</div><button data-do="retry-save">Retry</button></div>` : '';
+  return `<div class="top"><div><p style="margin:0 0 8px"><a href="#tracker">← Account tracker</a></p>
+      <h1>${esc(a.name)} ${flagHtml(a)}</h1>
+      <div class="hint">${esc(a.id)} · ${esc(a.segment)} · ${money(a.arr)} ARR · Day ${day} of 90 · ${esc(a.seats)} seat${a.seats === 1 ? '' : 's'} active</div></div>
+      <div style="width:240px"><label for="switch">Switch account</label><select id="switch">${list().map((x) => `<option value="${esc(x.id)}" ${x.id === a.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></div></div>
+    ${saveErr}${S.remoteNote ? `<div class="inl-note" role="status">${esc(S.remoteNote)}</div>` : ''}
+    ${why ? `<div class="note" style="background:var(--redbg);color:var(--red);border:0"><b>${why[0]}</b> ${why[1]}</div>` : ''}
+    <div class="box"><h3>${done} of 3 activation milestones confirmed. <span class="hint" style="font-weight:400">${done === 3 ? 'Activated in week three.' : day <= 21 ? `${21 - day} day${21 - day === 1 ? '' : 's'} left to day 21.` : 'Day 21 has passed.'}</span></h3>${ms}</div>
+    <div class="cols">
+      <div class="box"><h3>Touchpoints</h3>
+        ${S.form === 'tp' ? `<form class="form" data-act="log" style="margin:0 0 12px">
+          <div class="row2"><div><label for="tpType">Type</label><select id="tpType"><option>CSM call</option><option>Email</option><option>In-app prompt</option></select></div>
+          <div><label for="tpOut">Outcome</label><input id="tpOut" maxlength="200" placeholder="Completed"></div></div>
+          <div><label for="tpText">What happened</label><textarea id="tpText" rows="2" maxlength="500"></textarea></div>
+          ${fe()}<div><button class="pri" ${busy}>Log touchpoint</button> <button type="button" class="lnk" data-cancel>Cancel</button></div></form>`
+          : `<p>${a.nextTouchpoint ? `Next: day ${esc(a.nextTouchpoint.due)} · ${esc(a.nextTouchpoint.title)}` : 'None scheduled.'} <button data-open="tp" style="margin-left:8px">Log a touchpoint</button></p>`}
+        <ul class="log">${tps}</ul>${tpP.html}</div>
+      <div class="box"><h3>Comments</h3>
+        <form class="form" data-act="comment" style="margin:0 0 12px">
+          <label for="cmText">Add a comment</label><textarea id="cmText" rows="2" maxlength="2000"></textarea>
+          ${S.form === 'cm' ? fe() : ''}<div><button class="pri" ${busy}>Post comment</button></div></form>
+        <ul class="log">${cms}</ul>${cmP.html}</div>
+    </div>`;
+}
+
+// ---- My week ----
+function myWeek() {
+  const tasks = list().flatMap(tasksFor);
+  const G = [['over', 'Overdue', 'Nothing overdue.'], ['tom', 'Due today or tomorrow', 'Nothing due tomorrow.'], ['later', 'Later this week', 'Nothing else this week.'], ['conf', 'Milestones to confirm', 'Nothing to confirm.']];
+  const doneCount = list().reduce((s, a) => s + Object.keys(a.doneTasks || {}).length, 0);
+  const body = !S.rows.size ? emptyBox() : !tasks.length ? `<div class="empty"><h2 style="margin:0 0 6px">You're all caught up</h2><p class="hint">No touchpoints are due in the next 7 days and nothing is waiting to be confirmed.</p><button class="pri" data-go="tracker">Review your accounts</button></div>` : `<div class="cards" style="margin-bottom:8px">${G.map(([g, label]) => { const n = tasks.filter((t) => t.group === g).length; return `<div class="card"><div class="l">${label}</div><div class="v" style="color:${g === 'over' && n ? 'var(--red)' : 'inherit'}">${n}</div></div>`; }).join('')}</div>
+    ${G.map(([g, label, none]) => { const T = tasks.filter((t) => t.group === g); return `<h2>${label}</h2>${T.length ? T.map((t) => `<div class="task">
+      <div><span class="type">${esc(t.type)}</span> <a href="#account-${esc(t.a.id)}"><b>${esc(t.a.name)}</b></a> ${flagHtml(t.a)}<div>${esc(t.task)}</div><div class="hint ${g === 'over' ? 'late' : ''}">${esc(t.when)}</div></div>
+      <div>${g === 'conf' ? `<a href="#account-${esc(t.a.id)}">Confirm on account page</a>` : `<button data-done="${esc(t.a.id)}|${esc(t.id)}">Mark done</button>`}</div></div>`).join('') : `<p class="hint">${none}</p>`}`; }).join('')}`;
+  return `<h1>My week</h1><div class="hint" style="margin-bottom:12px">Your touchpoints and confirmations for the next 7 days, from your accounts.${doneCount ? ` ${doneCount} marked done.` : ''}</div>${gate(body, skCards(4) + skList(5))}`;
+}
+
+// ---- Activation trend ----
+function activation() {
+  const c = S.ref.cohorts;
+  if (!c) return refGate('cohorts', 'Activation trend', `<div class="tabs">${skLine('160px', 36)} ${skLine('170px', 36)}</div>${skBlock(260)}`);
+  const M = { w1: ['Week-one activation', (m) => pct(m.week1, m.accounts), 22, null, '%'], w3: ['Week-three activation', (m) => m.week3Of ? pct(m.week3, m.week3Of) : null, null, 80, '%'], seats: ['Seats active per account', (m) => m.seats, 1.4, 2, ''] };
+  const [title, val, base, goal, unit] = M[S.metric];
+  const months = c.months, vals = months.map(val), hi = unit === '%' ? 100 : 2.5, lo = unit === '%' ? 0 : 0;
+  const W = 760, H = 260, x = (i) => 70 + i * ((W - 100) / Math.max(1, months.length - 1)), y = (v) => H - 30 - ((v - lo) / (hi - lo)) * (H - 50);
+  const pts = vals.map((v, i) => v == null ? null : [x(i), y(v), v]).filter(Boolean);
+  const ticks = unit === '%' ? [0, 20, 40, 60, 80, 100] : [0, 0.5, 1, 1.5, 2, 2.5];
+  const fmt = (v) => unit === '%' ? v + '%' : String(v);
+  const svg = `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(title)} by sign-up month">
+    ${ticks.map((t) => `<line x1="60" x2="${W - 20}" y1="${y(t)}" y2="${y(t)}" stroke="var(--line)"/><text x="52" y="${y(t) + 4}" text-anchor="end">${fmt(t)}</text>`).join('')}
+    ${base != null ? `<line x1="60" x2="${W - 20}" y1="${y(base)}" y2="${y(base)}" stroke="var(--sub)" stroke-dasharray="4 4"/><text x="${W - 22}" y="${y(base) - 6}" text-anchor="end">Before: ${fmt(base)}</text>` : ''}
+    ${goal != null ? `<line x1="60" x2="${W - 20}" y1="${y(goal)}" y2="${y(goal)}" stroke="var(--grn)" stroke-dasharray="6 3"/><text x="${W - 22}" y="${y(goal) - 6}" text-anchor="end" style="fill:var(--grn)">Goal: ${fmt(goal)}</text>` : ''}
+    <polyline fill="none" stroke="var(--blue)" stroke-width="2.5" points="${pts.map((p) => p[0] + ',' + p[1]).join(' ')}"/>
+    ${pts.map((p) => `<circle cx="${p[0]}" cy="${p[1]}" r="4" fill="var(--blue)"/><text x="${p[0]}" y="${p[1] - 10}" text-anchor="middle" style="fill:var(--ink);font-weight:600">${fmt(p[2])}</text>`).join('')}
+    ${months.map((m, i) => `<text x="${x(i)}" y="${H - 8}" text-anchor="middle">${esc(m.label)}</text>`).join('')}</svg>`;
+  // live: your accounts grouped by sign-up month
+  const by = {}; list().forEach((a) => { if (!a.signedUpOn) return; const k = a.signedUpOn.slice(0, 7); (by[k] ||= []).push(a); });
+  const liveRows = Object.entries(by).sort().reverse().map(([k, A]) => {
+    const p7 = A.filter((a) => dayOf(a) >= 7), p21 = A.filter((a) => dayOf(a) >= 21);
+    const label = parseDay(k + '-01').toLocaleDateString(undefined, { month: 'short', year: 'numeric' });
+    return `<tr><td><b>${esc(label)}</b></td><td>${A.length}</td><td>${p7.length ? `${pct(p7.filter(week1).length, p7.length)}% (${p7.filter(week1).length} of ${p7.length})` : 'Not yet at day 7'}</td><td>${p21.length ? `${pct(p21.filter(week3).length, p21.length)}% (${p21.filter(week3).length} of ${p21.length})` : 'Not yet at day 21'}</td><td>${(A.reduce((s, a) => s + (a.seats || 0), 0) / A.length).toFixed(1)}</td></tr>`;
+  }).join('');
+  return `<h1>Activation trend</h1><div class="hint">By sign-up month. The guided path started in ${esc(months.find((m) => m.month === c.pathStartMonth)?.label || c.pathStartMonth)}.</div>
+    <div class="tabs" style="margin-top:16px">${Object.entries(M).map(([k, m]) => `<button data-metric="${k}" class="${S.metric === k ? 'on' : ''}">${m[0]}</button>`).join('')}</div>
+    <div class="box">${svg}<p class="hint" style="margin:8px 0 0">Illustrative history: ${esc(c.note)}</p></div>
+    <h2>Your accounts, live</h2>
+    ${gate(S.rows.size ? `<div class="scroll"><table class="stack"><thead><tr><th>Sign-up month</th><th>Accounts</th><th>Week-one activation</th><th>Week-three activation</th><th>Seats / account</th></tr></thead><tbody>${liveRows}</tbody></table></div>
+    <p class="hint">Computed from the accounts in your database. An account counts once it has reached the day in question.</p>` : `<div class="empty"><p><b>No accounts yet.</b> Add one to see your own activation figures here.</p><button class="pri" data-go="tracker">Get started</button></div>`, skTable(2, 5))}`;
+}
+
+// ---- Churn curve ----
+function churn() {
+  const c = S.ref.churn, quotes = S.ref.baseline?.quotes || [];
+  if (!c) return refGate('churn', 'Churn curve', `${skCards(4)}<div style="height:16px"></div>${skBlock(280)}`);
+  const cum = [0]; c.weeklyPct.forEach((w) => cum.push(Math.round((cum[cum.length - 1] + w) * 10) / 10));
+  const days = [0, 7, 14, 21, 28, 35, 42, 49, 56, 63, 70, 77, 84, 90];
+  const active = S.churnMode === 'active', val = (v) => active ? 100 - v : v, lo = active ? 60 : 0, hi = active ? 100 : 40;
+  const W = 760, H = 280, x = (d) => 60 + (d / 90) * (W - 90), y = (v) => H - 30 - ((v - lo) / (hi - lo)) * (H - 50);
+  const pts = days.map((d, i) => [x(d), y(val(cum[i]))]);
+  const ticks = active ? [60, 70, 80, 90, 100] : [0, 10, 20, 30, 40];
+  const svg = `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${active ? 'Share of new accounts still active over 90 days' : 'Share of new accounts lost over 90 days'}">
+    ${ticks.map((t) => `<line x1="52" x2="${W - 20}" y1="${y(t)}" y2="${y(t)}" stroke="var(--line)"/><text x="46" y="${y(t) + 4}" text-anchor="end">${t}%</text>`).join('')}
+    ${[21].map((d) => `<line x1="${x(d)}" x2="${x(d)}" y1="16" y2="${H - 30}" stroke="var(--grn)" stroke-dasharray="4 4"/><text x="${x(d) + 6}" y="28" style="fill:var(--grn)">Day 21: activation check</text>`).join('')}
+    <polyline fill="none" stroke="var(--red)" stroke-width="2.5" points="${pts.map((p) => p.join(',')).join(' ')}"/>
+    <circle cx="${pts[pts.length - 1][0]}" cy="${pts[pts.length - 1][1]}" r="4" fill="var(--red)"/>
+    <text x="${pts[pts.length - 1][0] - 6}" y="${pts[pts.length - 1][1] + (active ? 20 : -10)}" text-anchor="end" style="fill:var(--ink);font-weight:600">${val(cum[cum.length - 1])}% at day 90</text>
+    ${[0, 30, 60, 90].map((d) => `<text x="${x(d)}" y="${H - 8}" text-anchor="middle">${d ? 'Day ' + d : 'Sign-up'}</text>`).join('')}</svg>`;
+  const L = list(), churned = L.filter((a) => a.churnedOn).length;
+  return `<h1>Churn curve</h1><div class="hint">${esc(c.total90Pct)}% of new accounts are gone by day 90, and most leave in the last month.</div>
+    <div class="cards" style="margin-top:16px"><div class="card"><div class="l">Gone by day 90</div><div class="v" style="color:var(--red)">${esc(c.total90Pct)}%</div><div class="hint">of new accounts</div></div>
+    ${(c.byMonthPct || []).map((b) => `<div class="card"><div class="l">Lost in days ${esc(b.days)}</div><div class="v">${esc(b.pct)}%</div><div class="hint">${Math.round((b.pct / c.total90Pct) * 100)}% of all churn</div></div>`).join('')}</div>
+    <div class="box" style="margin-top:16px"><div class="tabs">${[['active', 'Still active'], ['lost', 'Lost so far']].map(([k, l]) => `<button data-churn="${k}" class="${S.churnMode === k ? 'on' : ''}">${l}</button>`).join('')}</div>
+    ${svg}<p class="hint" style="margin:8px 0 0">${esc(c.note)}</p></div>
+    <div class="cols">${quotes.map((q) => `<blockquote>“${esc(q.text)}”<div class="hint" style="font-style:normal">${esc(q.who)}, churned day ${esc(q.churnDay)}</div></blockquote>`).join('')}</div>
+    <h2>Your accounts</h2>${gate(L.length ? `<p>${churned} of ${L.length} of your accounts have churned. ${L.filter((a) => dayOf(a) >= 90).length} have reached day 90.</p>` : `<div class="empty"><p><b>No accounts yet.</b> Add one to track its churn risk.</p><button class="pri" data-go="tracker">Get started</button></div>`, skLine('60%'))}`;
+}
+
+// ---- Clicks and forms ----
+document.addEventListener('click', async (e) => {
+  const t = e.target;
+  const go = t.closest('[data-go]'); if (go && (go.tagName === 'BUTTON' || !t.closest('a,button'))) { if (go.dataset.go === 'tracker' && location.hash === '#tracker') { S.form = 'new'; render(true); } else location.hash = go.dataset.go; return; }
+  const o = t.closest('[data-open]'); if (o) { S.form = o.dataset.open; S.formErr = ''; render(true); setTimeout(() => $('view').querySelector('form:not([data-act=comment]) input, form:not([data-act=comment]) select')?.focus(), 0); return; }
+  if (t.closest('[data-cancel]')) { S.form = null; S.formErr = ''; render(true); return; }
+  const sb = t.closest('[data-sort]'); if (sb) { const k = sb.dataset.sort; S.sort = S.sort.key === k ? { key: k, dir: S.sort.dir === 'asc' ? 'desc' : 'asc' } : { key: k, dir: SORT_FIRST[k] }; S.page.tracker = 1; try { localStorage.setItem('re-sort', JSON.stringify(S.sort)); } catch {} render(true); return; }
+  const pgb = t.closest('[data-page]'); if (pgb) { const [k, n] = pgb.dataset.page.split('|'); S.page[k] = Number(n); render(true); if (k === 'tracker') scrollTo(0, 0); return; }
+  const m = t.closest('[data-metric]'); if (m) { S.metric = m.dataset.metric; render(true); return; }
+  const ch = t.closest('[data-churn]'); if (ch) { S.churnMode = ch.dataset.churn; render(true); return; }
+  const d = t.closest('[data-done]'); if (d) { const [id, task] = d.dataset.done.split('|'); const a = S.rows.get(id); if (a) save(a, { doneTasks: { [task]: true } }); return; }
+  const am = t.closest('[data-auth]'); if (am) { S.authMode = am.dataset.auth; S.authMsg = null; render(true); return; }
+  const act = t.closest('[data-do]')?.dataset.do;
+  if (act === 'seed') seed(t.closest('button'));
+  if (act === 'retry') retry();
+  if (act === 'retry-save' && S.lastSave) { const a = S.rows.get(S.lastSave.id); if (a) save(a, S.lastSave.fields); }
+  if (act === 'clear') clearAll(t.closest('button'));
+});
+document.addEventListener('keydown', (e) => { const go = e.target.closest?.('[data-go]'); if (go && e.key === 'Enter') location.hash = go.dataset.go; });
+document.addEventListener('change', (e) => { if (e.target.id === 'switch') location.hash = 'account-' + e.target.value; });
+
+document.addEventListener('submit', (e) => {
+  e.preventDefault();
+  if (e.target.dataset.act === 'auth') { if (!S.authBusy) submitAuth(); return; }
+  if (!S.authed) return;
+  const f = e.target;
+  if (f.dataset.act === 'new') return addAccount();
+  const a = S.rows.get(route().id); if (!a) return;
+  const day = dayOf(a), at = new Date().toISOString();
+  // Each save writes only what changed. Maps merge key by key, so two people
+  // adding comments at once both keep theirs; the same field edited twice: last write wins.
+  if (f.dataset.act === 'confirm') {
+    if (!$('agree').checked) return bad('Tick "The customer agrees" before confirming.');
+    const reached = Number($('reached').value);
+    if (!Number.isInteger(reached) || reached < 0 || reached > day) return bad(`Enter a day from 0 to ${day}.`);
+    const note = $('note').value.trim(), fields = { milestones: { [f.dataset.m]: { day: reached, by: S.uid, how: $('src').value, customerAgrees: true, at } } };
+    if (note) fields.commentsById = { [newId()]: { who: S.uid, day, about: f.dataset.m, text: note, at } };
+    save(a, fields);
+  } else if (f.dataset.act === 'log') {
+    const text = $('tpText').value.trim(); if (!text) return bad('Say what happened before logging.');
+    const nextTouchpoint = day < 21 ? { due: 21, type: 'Check', title: 'Activation check', detail: 'Day-21 activation check: confirm milestones 2 to 4.' } : { due: day + 7, type: 'Check', title: 'Follow-up check', detail: 'Check in on adoption.' };
+    save(a, { touchpointsById: { [newId()]: { day, type: $('tpType').value, text, outcome: $('tpOut').value.trim() || 'Completed', by: S.uid, at } }, nextTouchpoint, followUpDay: flagOf(a) !== 'ok' ? day : (a.followUpDay ?? null) });
+  } else if (f.dataset.act === 'comment') {
+    S.form = 'cm';
+    const text = $('cmText').value.trim(); if (!text) return bad('Write a comment first.');
+    save(a, { commentsById: { [newId()]: { who: S.uid, day, about: 'general', text, at } } });
+  }
+});
+
+async function addAccount() {
+  const name = $('naName').value.trim(), date = $('naDate').value, arr = $('naArr').value, seats = $('naSeats').value;
+  if (!name) return bad('Enter the company name.');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date > todayStr()) return bad('Choose a sign-up date that is today or earlier.');
+  if (arr !== '' && !(Number(arr) >= 0)) return bad('ARR must be zero or more.');
+  if (!(Number.isInteger(Number(seats)) && Number(seats) >= 0)) return bad('Seats must be a whole number, zero or more.');
+  let id; do { id = 'ACC-' + (1000 + Math.floor(Math.random() * 9000)); } while (S.rows.has(id));
+  const at = new Date().toISOString();
+  try {
+    await S.col.doc(id).set({ id, name, segment: 'Enterprise', arr: arr === '' ? null : Number(arr), seats: Number(seats), pathWeek: 1, signedUpOn: date,
+      milestones: { m1: { day: 0, by: S.uid, how: 'Added by you', at } }, detected: {}, doneTasks: {}, followUpDay: null,
+      nextTouchpoint: { due: 7, type: 'CSM call', title: 'Week 1 check-in', detail: 'Check the team has reached the aha action.' },
+      touchpointsById: {}, commentsById: {}, user_id: S.uid, updatedAt: at, updatedBy: TAB });
+    S.form = null; S.formErr = ''; location.hash = 'account-' + id;
+  } catch (e) { bad(e.code === 'quota_exceeded' ? 'The database is full. Delete some data and try again.' : "Couldn't add the account. Check your connection and try again."); }
+}
+
+// One write at a time per account, always stamped with your user_id
+async function save(a, fields) {
+  if (S.busy.has(a.id)) return;
+  S.busy.add(a.id); S.saveErr = null; S.formErr = ''; S.remoteNote = ''; S.lastSave = { id: a.id, fields };
+  if (document.activeElement) document.activeElement.blur();
+  try {
+    // update() merges: only these fields change, stamped with when and from which tab; the server keeps the last write
+    await S.col.doc(a.id).update({ ...fields, user_id: S.uid, updatedAt: new Date().toISOString(), updatedBy: TAB });
+    S.form = null; S.lastSave = null;
+  } catch (e) {
+    S.saveErr = { id: a.id, msg: e.code === 'quota_exceeded' ? 'The database is full. Delete some data, then retry.' : 'Check your connection, then retry. Nothing was lost on this page.' };
+  } finally { S.busy.delete(a.id); render(true); }
+}
+
+async function seed(btn) {
+  btn.disabled = true; btn.textContent = 'Loading…';
+  try {
+    const s = await S.db.doc('reference/samples').get();
+    if (!s.exists) throw new Error('none');
+    const today = todayStr();
+    for (const x of s.data().accounts) {
+      const { day, owner, ...rest } = x;
+      await S.col.doc(x.id).set({ ...rest, signedUpOn: addDays(today, -day), user_id: S.uid, followUpDay: null, doneTasks: {}, touchpointsById: {}, commentsById: {}, updatedAt: new Date().toISOString(), updatedBy: TAB });
+    }
+  } catch (e) {
+    say(e.code === 'invalid_argument' ? 'You need Contributor access to save data here. Ask the owner to change your access.' : "Couldn't load the sample accounts. Try again.");
+    btn.disabled = false; btn.textContent = 'Load 7 sample accounts';
+  }
+}
+
+async function clearAll(btn) {
+  if (!S.clearArm) { S.clearArm = true; render(true); setTimeout(() => { S.clearArm = false; render(); }, 5000); return; }
+  S.clearArm = false; btn.disabled = true;
+  try { for (const id of [...S.rows.keys()]) await S.col.doc(id).delete(); }
+  catch { say("Couldn't delete everything. Try again."); }
+  render(true);
+}
+
+addEventListener('claude:export', (e) => e.detail.setRows('#view table', list().map((a) => ({ Account: a.name, ID: a.id, Day: String(dayOf(a)), Flag: FLAG[flagOf(a)][0], 'Next touchpoint': a.nextTouchpoint ? `Day ${a.nextTouchpoint.due} · ${a.nextTouchpoint.title}` : 'None scheduled', Milestones: `${actDone(a)} of 3` }))));
+
+try { const v = JSON.parse(localStorage.getItem('re-sort') || 'null'); if (v && SORTS[v.key] && /^(asc|desc)$/.test(v.dir)) S.sort = v; } catch {}
+render(true);
+boot();
+}
+</script>
+</body>
+</html>
