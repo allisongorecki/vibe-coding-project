@@ -337,7 +337,7 @@ function authPage() {
   if (S.profile === undefined) return `<div class="auth" aria-busy="true">${skLine('60%', 26)}<div style="height:12px"></div>${skLine('90%', 12)}<div style="height:24px"></div>${skLine('20%', 10)}<div style="height:6px"></div>${skLine('100%', 38)}<div style="height:14px"></div>${skLine('25%', 10)}<div style="height:6px"></div>${skLine('100%', 38)}<div style="height:20px"></div>${skLine('100%', 44)}</div>`;
   const m = S.authMode, T = { signin: ['Sign in', 'Sign in'], signup: ['Create your account', 'Create account'], reset: ['Set a new password', 'Save new password'] }[m];
   return `<div class="auth"><h1>${T[0]}</h1>
-    <div class="hint">${m === 'signup' ? 'Enter your work email and choose a password to start using The Retention Engine.' : m === 'reset' ? 'Enter the email you signed up with and a new password.' : 'Welcome back to The Retention Engine.'}</div>
+    <div class="hint">${m === 'signup' ? 'Enter your work email and choose a password to start using The Retention Engine.' : m === 'reset' ? 'Enter the email you signed up with and a new password.' : 'Welcome back to The Retention Engine.'}${S.profile && m !== 'signup' ? ` Your account email is <b>${esc(maskEmail(S.profile.email))}</b>.` : ''}</div>
     <form data-act="auth" novalidate>
       <label for="authEmail">Email</label><input id="authEmail" type="email" autocomplete="email" required>
       <label for="authPw">${m === 'signin' ? 'Password' : 'New password'}</label><input id="authPw" type="password" autocomplete="${m === 'signin' ? 'current-password' : 'new-password'}" minlength="8" required>
@@ -346,9 +346,13 @@ function authPage() {
     </form>
     ${S.authMsg ? (S.authMsg[2] ? `<div class="inl-err" role="alert" style="margin-top:12px"><div>${esc(S.authMsg[1])}</div><button data-do="retry-auth">Retry</button></div>` : `<div class="${S.authMsg[0]}" role="status">${esc(S.authMsg[1])}</div>`) : ''}
     ${m === 'signin' ? `<div class="switch">New here? <button class="lnk" data-auth="signup">Create an account</button><br><button class="lnk" data-auth="reset" style="margin-top:8px">Forgot your password?</button></div>`
-      : `<div class="switch">Already have an account? <button class="lnk" data-auth="signin">Sign in</button></div>`}</div>`;
+      : `<div class="switch">Already have an account? <button class="lnk" data-auth="signin">Sign in</button></div>`}
+    ${window.RE_DEMO ? `<div class="switch" style="border-top:1px solid var(--line);padding-top:16px">
+      <button class="pri" data-do="demo-skip" style="width:100%;min-height:44px">Skip sign-in and explore the demo</button>
+      ${S.profile ? '<br><button class="lnk" data-do="demo-reset" style="margin-top:10px">Start over with a different email</button>' : ''}</div>` : ''}</div>`;
 }
 
+const maskEmail = (e) => { const [u, d] = String(e || '').split('@'); return d ? `${u.slice(0, 1)}•••@${d}` : '•••'; };
 const b64 = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf)));
 const unb64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 async function hashPw(pw, salt) {
@@ -357,6 +361,12 @@ async function hashPw(pw, salt) {
 }
 const sameStr = (a, b) => { if (a.length !== b.length) return false; let d = 0; for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i); return d === 0; };
 
+function enterApp() {
+  S.fails = 0; S.authed = true; S.authMsg = null; S.authPw = ''; S.clearFields = true;
+  try { sessionStorage.setItem('re-session', S.uid); } catch {}
+  startData();
+  if (location.hash === '#tracker') render(true); else location.hash = 'tracker';
+}
 async function submitAuth() {
   const email = $('authEmail').value.trim().toLowerCase(), pw = $('authPw').value, m = S.authMode;
   S.authPw = pw;
@@ -369,21 +379,18 @@ async function submitAuth() {
   S.authBusy = true; S.authMsg = null; render(true);
   try {
     if (m === 'signin') {
-      if (!S.profile) { S.authMode = 'signup'; return fail('No account yet. Create one with your email and a password.'); }
+      if (!S.profile) { S.authMode = 'signup'; return submitAuth(); } // no account yet: the first sign-in creates it
       const ok = sameStr(email, S.profile.email) && sameStr(await hashPw(pw, S.profile.salt), S.profile.hash);
       if (!ok) { if (++S.fails >= 5) { S.lockUntil = Date.now() + 30000; S.fails = 0; } return fail('Email or password is wrong.'); }
     } else {
-      if (m === 'signup' && S.profile) { S.authMode = 'signin'; return fail('You already have an account. Sign in instead.'); }
+      if (m === 'signup' && S.profile) { S.authMode = 'signin'; return submitAuth(); } // already has an account: sign in with what they typed
       if (m === 'reset' && (!S.profile || !sameStr(email, S.profile.email))) return fail('That email doesn\'t match your account.');
       const salt = b64(crypto.getRandomValues(new Uint8Array(16)));
       const rec = { email, salt, hash: await hashPw(pw, salt), user_id: S.uid, createdAt: S.profile?.createdAt || new Date().toISOString(), updatedAt: new Date().toISOString() };
       await timed(S.profileRef.set(rec));
       S.profile = rec;
     }
-    S.fails = 0; S.authed = true; S.authMsg = null; S.authPw = ''; S.clearFields = true;
-    try { sessionStorage.setItem('re-session', S.uid); } catch {}
-    startData();
-    location.hash = 'tracker';
+    enterApp();
   } catch (e) {
     fail(e?.code === 'invalid_argument' ? 'You need Contributor access to create an account here. Ask the owner to change your access.' : "Couldn't reach the server. " + netMsg(e), e?.code !== 'invalid_argument');
   } finally { S.authBusy = false; render(true); }
@@ -736,6 +743,8 @@ document.addEventListener('click', async (e) => {
   if (act === 'hyp-real') { S.hypReal = true; render(true); }
   if (act === 'retry-action' && S.actionErr) { const again = S.actionErr.again; S.actionErr = null; render(true); again(); }
   if (act === 'retry-auth' && !S.authBusy) submitAuth();
+  if (act === 'demo-skip' && window.RE_DEMO) enterApp();
+  if (act === 'demo-reset' && window.RE_DEMO) { S.profileRef.delete().then(() => { S.profile = null; S.authMode = 'signup'; S.authMsg = ['ok', 'Account removed from this browser. Create a new one.']; S.authPw = ''; render(true); }); }
   if (act === 'clear') clearAll();
 });
 document.addEventListener('keydown', (e) => { const go = e.target.closest?.('[data-go]'); if (go && e.key === 'Enter') location.hash = go.dataset.go; });
@@ -831,9 +840,11 @@ async function seed() {
     if (!s.exists) throw new Error('none');
     const today = todayStr();
     for (const x of s.data().accounts) {
-      const { day, owner, ...rest } = x;
+      const { day, owner, churnAfter, ...rest } = x;
       if (S.rows.has(x.id)) continue; // already loaded on an earlier try
-      await timed(S.col.doc(x.id).set({ ...rest, signedUpOn: addDays(today, -day), user_id: S.uid, followUpDay: null, doneTasks: {}, touchpointsById: {}, commentsById: {}, updatedAt: new Date().toISOString(), updatedBy: TAB }));
+      const signedUpOn = addDays(today, -day);
+      await timed(S.col.doc(x.id).set({ ...rest, signedUpOn, churnedOn: churnAfter != null ? addDays(signedUpOn, churnAfter) : null, user_id: S.uid, followUpDay: null, doneTasks: {},
+        touchpointsById: rest.touchpointsById || {}, commentsById: rest.commentsById || {}, updatedAt: new Date().toISOString(), updatedBy: TAB }));
     }
   } catch (e) { actionFailed("Couldn't load the sample accounts.", e, seed); }
   finally { S.seeding = false; render(true); }
