@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>The Retention Engine</title>
-<meta name="claude:search" content="A working app for an enterprise onboarding team, backed by a hosted database, opening on an email and password sign-in page: an overview of the retention baseline, an account tracker with at-risk flags, an account page to confirm milestones, log touchpoints and comment, a weekly task list, activation and churn charts, and a hypothesis check that tests week-three activation and 90-day churn against their goals. Each signed-in person sees only their own accounts. Confluence-style tables with a top menu; also called a customer success tracker or onboarding CRM.">
+<meta name="claude:search" content="A working app for an enterprise onboarding team, backed by a hosted database, opening on an email and password sign-in page: an overview of the retention baseline, an account tracker with at-risk flags, an account page to confirm milestones, log touchpoints and comment, a weekly task list, activation and churn charts, a hypothesis check that tests week-three activation and 90-day churn against their goals, and playbook tasks with 48-hour escalation. Each signed-in person sees only their own accounts. Confluence-style tables with a top menu; also called a customer success tracker or onboarding CRM.">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#fff,#1d2125);--soft:light-dark(#f7f8f9,#22272b);--ink:light-dark(#172b4d,#dee4ea);--sub:light-dark(#44546f,#9fadbc);--line:light-dark(#dfe1e6,#38414a);--blue:light-dark(#0c66e4,#579dff);--bluebg:light-dark(#e9f2ff,#1c2b41);--red:light-dark(#ae2e24,#fd9891);--redbg:light-dark(#ffeceb,#42221f);--amb:light-dark(#7f5f01,#f5cd47);--ambbg:light-dark(#fff7d6,#3d3008);--grn:light-dark(#216e4e,#7ee2b8);--grnbg:light-dark(#dcfff1,#1c3329)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
@@ -124,8 +124,15 @@ function flagOf(a) {
   const day = dayOf(a);
   if (!ahaReached(a) && day >= 7) return 'no_aha';
   if (ahaReached(a) && (a.seats ?? 0) <= 1 && day >= 8) return 'buyer';
+  if (!ahaReached(a) && day >= 4) return 'aha_soon'; // improvement 1: act before day 7, not after
   return 'ok';
 }
+// improvement 2: a flag with no touchpoint from the team within 48 hours escalates to the onboarding lead
+const FLAG_START = { no_aha: 7, buyer: 8 };
+const teamTps = (a) => tpsOf(a).filter((t) => t.by || ['CSM call', 'Email', 'Check'].includes(t.type));
+const firstFollowUp = (a, start) => { const d = teamTps(a).map((t) => t.day).filter((d) => d >= start); return d.length ? Math.min(...d) - start : null; };
+const escalated = (a) => { if (churned(a)) return false; const st = FLAG_START[flagOf(a)]; return st != null && dayOf(a) >= st + 2 && firstFollowUp(a, st) == null; };
+const invitesOf = (a) => Object.values(a.invitesById || {});
 const needsTouchpoint = (a) => !a.nextTouchpoint || a.nextTouchpoint.due <= dayOf(a) + 1;
 const followedUp = (a) => flagOf(a) !== 'ok' && a.followUpDay != null && !needsTouchpoint(a);
 const churned = (a) => !!a.churnedOn;
@@ -134,8 +141,8 @@ const atRisk = (a) => !churned(a) && flagOf(a) !== 'ok' && !followedUp(a);
 const actDone = (a) => ACT.filter((m) => a.milestones?.[m]).length;
 const week1 = (a) => !!(a.milestones?.m2 && a.milestones.m2.day <= 7);
 const week3 = (a) => ACT.every((m) => a.milestones?.[m] && a.milestones[m].day <= 21);
-const FLAG = { no_aha: ['No aha yet', 'f-no_aha'], buyer: ['Buyer only', 'f-buyer'], ok: ['On track', 'f-ok'] };
-const flagHtml = (a) => { if (churned(a)) return `<span class="flag" style="background:var(--soft);color:var(--sub)">Churned day ${churnDay(a)}</span>`; const [l, c] = followedUp(a) ? ['Followed up', 'f-fu'] : FLAG[flagOf(a)]; return `<span class="flag ${c}">${l}</span>`; };
+const FLAG = { no_aha: ['No aha yet', 'f-no_aha'], buyer: ['Buyer only', 'f-buyer'], aha_soon: ['Aha due', 'f-buyer'], ok: ['On track', 'f-ok'] };
+const flagHtml = (a) => { if (churned(a)) return `<span class="flag" style="background:var(--soft);color:var(--sub)">Churned day ${churnDay(a)}</span>`; const [l, c] = followedUp(a) ? ['Followed up', 'f-fu'] : FLAG[flagOf(a)]; return `<span class="flag ${c}">${l}</span>${escalated(a) ? ' <span class="flag" style="background:var(--red);color:light-dark(#fff,#1d2125)">Escalated</span>' : ''}`; };
 const money = (n) => n == null ? '—' : '$' + Math.round(n / 1000) + 'k';
 const whoLabel = (w) => w === S.uid ? 'You' : (w || 'Someone');
 const pct = (n, d) => d ? Math.round((n / d) * 100) : null;
@@ -150,10 +157,27 @@ function tasksFor(a) {
       when: gap < 0 ? `Due day ${n.due} · ${-gap} day${gap === -1 ? '' : 's'} overdue` : gap === 0 ? `Due day ${n.due} · today` : gap === 1 ? `Due day ${n.due} · tomorrow` : `Due day ${n.due} · in ${gap} days` });
   }
   Object.entries(a.detected || {}).forEach(([m, d]) => {
-    if (!a.milestones?.[m] && !done['confirm-' + m]) out.push({ a, id: 'confirm-' + m, group: 'conf', type: 'Confirm', task: d.note, when: `Spotted ${day - d.day} days ago` });
+    if (!a.milestones?.[m] && !done['confirm-' + m]) out.push({ a, id: 'confirm-' + m, group: 'conf', type: 'Confirm', m, det: d, task: d.note, when: `Spotted ${day - d.day} days ago` });
   });
+  if (churned(a)) return [];
+  // Playbook tasks, created from each account's state
+  const play = (id, due, type, task) => {
+    if (done[id]) return;
+    const gap = due - day, group = gap < 0 ? 'over' : gap <= 1 ? 'tom' : gap <= 7 ? 'later' : null;
+    if (group) out.push({ a, id, group, type, task, play: true, when: gap < 0 ? `Due day ${due} · ${-gap} day${gap === -1 ? '' : 's'} overdue` : gap === 0 ? `Due day ${due} · today` : gap === 1 ? `Due day ${due} · tomorrow` : `Due day ${due} · in ${gap} days` });
+  };
+  const called = (from) => tpsOf(a).some((t) => t.type === 'CSM call' && t.day >= from);
+  // 1. week-one aha: book a first-workflow session by day 5
+  if (!ahaReached(a) && day >= 2 && day <= 10 && !called(3)) play('play-aha', 5, 'CSM call', 'Book a first-workflow session: build it live with the buyer and hand one step to a teammate.');
+  // 3. beyond the buyer: day-10 invite ask, day-12 call for single-seat accounts
+  if (ahaReached(a) && !a.milestones?.m3 && (a.seats ?? 0) < 3 && day >= 7 && day <= 14 && invitesOf(a).length < 2) play('play-invite', 10, 'Email', 'Ask the buyer to name two teammates, then send them invites.');
+  if (ahaReached(a) && (a.seats ?? 0) <= 1 && !a.milestones?.m3 && day >= 9 && day <= 16 && !called(11)) play('play-call12', 12, 'CSM call', 'Call the buyer: bring a second person into the workflow.');
+  // 2. escalation: flagged 48 hours with no touchpoint
+  if (escalated(a)) out.push({ a, id: 'esc', group: 'esc', type: 'Follow up', task: `${FLAG[flagOf(a)][0]} since day ${FLAG_START[flagOf(a)]}, and nobody has been in touch. Onboarding lead: log a touchpoint today.`, when: `Flagged ${day - FLAG_START[flagOf(a)]} days ago` });
   return out;
 }
+// improvement 2: work the riskiest, most valuable accounts first
+const priority = (t) => (escalated(t.a) ? 3 : atRisk(t.a) ? 2 : 1) * 1e9 + (t.a.arr || 0);
 
 // ---- Boot: who is signed in, the shared reference data, then your own accounts ----
 async function boot() {
@@ -402,7 +426,7 @@ function overview() {
 
 // ---- Account tracker ----
 // Sorting: click a column header; click again to reverse
-const FLAG_RANK = (a) => followedUp(a) ? 2 : { no_aha: 0, buyer: 1, ok: 3 }[flagOf(a)];
+const FLAG_RANK = (a) => churned(a) ? 9 : escalated(a) ? -1 : followedUp(a) ? 2 : { no_aha: 0, buyer: 1, aha_soon: 1.5, ok: 3 }[flagOf(a)];
 const SORTS = {
   name: (a) => (a.name || '').toLowerCase(),
   day: (a) => dayOf(a) ?? -1,
@@ -441,7 +465,18 @@ function account(r) {
     `${skHead()}<div class="box">${rng(5).map(() => `<div class="ms">${skLine('20px', 20)}<div>${skLine('45%')}<div style="height:6px"></div>${skLine('70%', 11)}</div><div></div></div>`).join('')}</div><div class="cols">${skBlock(160)}${skBlock(160)}</div>`);
   const day = dayOf(a), done = actDone(a), busy = S.busy.has(a.id) ? 'disabled' : '';
   const defs = S.ref.milestones?.items || ['m1', 'm2', 'm3', 'm4', 'm5'].map((id) => ({ id, title: id, by: '' }));
-  const why = flagOf(a) === 'no_aha' ? ['No aha action yet.', 'A CSM call should walk the buyer through their first workflow live.'] : flagOf(a) === 'buyer' ? ['Only the buyer is using it.', 'Ask the buyer which two people run the workflow with them.'] : null;
+  const why = flagOf(a) === 'no_aha' ? ['No aha action yet.', 'A CSM call should walk the buyer through their first workflow live.'] : flagOf(a) === 'buyer' ? ['Only the buyer is using it.', 'Ask the buyer which two people run the workflow with them.'] : flagOf(a) === 'aha_soon' ? ['Aha action due by day 7.', 'Book a first-workflow session now, before the account is flagged.'] : null;
+  // improvement 1: week-one aha plan
+  const PLAN = [['booked', 'First-workflow session booked'], ['built', 'Buyer built the first workflow live'], ['handed', 'One step handed to a teammate']];
+  const plan = a.ahaPlan || {};
+  const ahaBox = !churned(a) && !a.milestones?.m2 && day <= 14 ? `<div class="box"><h3>Week-one aha plan <span class="hint" style="font-weight:400">· ${PLAN.filter(([k]) => plan[k]).length} of 3 done${day <= 7 ? ` · ${7 - day} day${7 - day === 1 ? '' : 's'} to day 7` : ' · past day 7'}</span></h3>
+    ${PLAN.map(([k, l]) => `<label class="chk" style="padding:6px 0"><input type="checkbox" data-plan="${k}" ${plan[k] ? 'checked' : ''} ${busy}> ${l}</label>`).join('')}
+    <p class="hint" style="margin:6px 0 0">When all three are done, confirm "Aha action reached" below with the customer.</p></div>` : '';
+  // improvement 3: bring the team in
+  const inv = invitesOf(a).sort((x, y) => (x.at > y.at ? 1 : -1));
+  const teamBox = !churned(a) && !a.milestones?.m3 && ahaReached(a) ? `<div class="box"><h3>Bring the team in <span class="hint" style="font-weight:400">· ${esc(a.seats)} seat${a.seats === 1 ? '' : 's'} active · goal 3 people by day 14</span></h3>
+    ${inv.length ? `<ul class="log" style="margin-bottom:10px">${inv.map((x) => `<li><b>${esc(x.name)}</b> <span class="hint">· invited day ${esc(x.day)}</span></li>`).join('')}</ul>` : '<p class="hint" style="margin-top:0">No teammates invited yet. Ask the buyer which two people run the workflow with them.</p>'}
+    <form class="form" data-act="invite" style="display:flex;gap:8px;align-items:end;flex-wrap:wrap;margin:0"><div style="flex:1;min-width:180px"><label for="invName">Teammate the buyer named</label><input id="invName" maxlength="80" placeholder="Name or role, e.g. Finance lead"></div>${S.form === 'inv' ? fe() : ''}<button class="pri" ${busy}>Mark invite sent</button></form></div>` : '';
   const ms = defs.map((d) => {
     const c = a.milestones?.[d.id], det = a.detected?.[d.id];
     const status = c ? `Confirmed day ${esc(c.day)} by ${esc(whoLabel(c.by))} · ${esc(c.how)}` : det ? esc(det.note) : d.id === 'm5' ? 'Due before day 90.' : 'Not reached yet.';
@@ -470,6 +505,7 @@ function account(r) {
       <div style="width:240px"><label for="switch">Switch account</label><select id="switch">${list().map((x) => `<option value="${esc(x.id)}" ${x.id === a.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></div></div>
     ${saveErr}${S.remoteNote ? `<div class="inl-note" role="status">${esc(S.remoteNote)}</div>` : ''}
     ${why ? `<div class="note" style="background:var(--redbg);color:var(--red);border:0"><b>${why[0]}</b> ${why[1]}</div>` : ''}
+    ${ahaBox}${teamBox}
     <div class="box"><h3>${done} of 3 activation milestones confirmed. <span class="hint" style="font-weight:400">${done === 3 ? 'Activated in week three.' : day <= 21 ? `${21 - day} day${21 - day === 1 ? '' : 's'} left to day 21.` : 'Day 21 has passed.'}</span></h3>${ms}</div>
     <div class="cols">
       <div class="box"><h3>Touchpoints</h3>
@@ -490,14 +526,18 @@ function account(r) {
 
 // ---- My week ----
 function myWeek() {
-  const tasks = list().flatMap(tasksFor);
-  const G = [['over', 'Overdue', 'Nothing overdue.'], ['tom', 'Due today or tomorrow', 'Nothing due tomorrow.'], ['later', 'Later this week', 'Nothing else this week.'], ['conf', 'Milestones to confirm', 'Nothing to confirm.']];
+  const tasks = list().flatMap(tasksFor).sort((x, y) => priority(y) - priority(x));
+  const G = [['esc', 'Escalated: no touchpoint 48 hours after a flag', 'Nothing escalated.'], ['over', 'Overdue', 'Nothing overdue.'], ['tom', 'Due today or tomorrow', 'Nothing due tomorrow.'], ['later', 'Later this week', 'Nothing else this week.'], ['conf', 'Milestones to confirm', 'Nothing to confirm.']];
   const doneCount = list().reduce((s, a) => s + Object.keys(a.doneTasks || {}).length, 0);
-  const body = !S.rows.size ? emptyBox() : !tasks.length ? `<div class="empty"><h2 style="margin:0 0 6px">You're all caught up</h2><p class="hint">No touchpoints are due in the next 7 days and nothing is waiting to be confirmed.</p><button class="pri" data-go="tracker">Review your accounts</button></div>` : `<div class="cards" style="margin-bottom:8px">${G.map(([g, label]) => { const n = tasks.filter((t) => t.group === g).length; return `<div class="card"><div class="l">${label}</div><div class="v" style="color:${g === 'over' && n ? 'var(--red)' : 'inherit'}">${n}</div></div>`; }).join('')}</div>
+  const body = !S.rows.size ? emptyBox() : !tasks.length ? `<div class="empty"><h2 style="margin:0 0 6px">You're all caught up</h2><p class="hint">No touchpoints are due in the next 7 days and nothing is waiting to be confirmed.</p><button class="pri" data-go="tracker">Review your accounts</button></div>` : `<div class="cards" style="margin-bottom:8px">${G.map(([g, label]) => { const n = tasks.filter((t) => t.group === g).length; return `<div class="card"><div class="l">${label.split(':')[0]}</div><div class="v" style="color:${(g === 'over' || g === 'esc') && n ? 'var(--red)' : 'inherit'}">${n}</div></div>`; }).join('')}</div>
     ${G.map(([g, label, none]) => { const T = tasks.filter((t) => t.group === g); return `<h2>${label}</h2>${T.length ? T.map((t) => `<div class="task">
-      <div><span class="type">${esc(t.type)}</span> <a href="#account-${esc(t.a.id)}"><b>${esc(t.a.name)}</b></a> ${flagHtml(t.a)}<div>${esc(t.task)}</div><div class="hint ${g === 'over' ? 'late' : ''}">${esc(t.when)}</div></div>
-      <div>${g === 'conf' ? `<a href="#account-${esc(t.a.id)}">Confirm on account page</a>` : `<button data-done="${esc(t.a.id)}|${esc(t.id)}">Mark done</button>`}</div></div>`).join('') : `<p class="hint">${none}</p>`}`; }).join('')}`;
-  return `<h1>My week</h1><div class="hint" style="margin-bottom:12px">Your touchpoints and confirmations for the next 7 days, from your accounts.${doneCount ? ` ${doneCount} marked done.` : ''}</div>${gate(body, skCards(4) + skList(5))}`;
+      <div><span class="type">${esc(t.type)}</span>${t.play ? ' <span class="type" style="background:var(--bluebg);color:var(--blue)">Playbook</span>' : ''} <a href="#account-${esc(t.a.id)}"><b>${esc(t.a.name)}</b></a> ${flagHtml(t.a)} <span class="hint">${money(t.a.arr)} ARR</span><div>${esc(t.task)}</div><div class="hint ${g === 'over' || g === 'esc' ? 'late' : ''}">${esc(t.when)}</div>
+        ${S.form === `qc:${t.a.id}:${t.m}` ? `<form class="form" data-act="qconfirm" data-id="${esc(t.a.id)}" data-m="${esc(t.m)}" style="margin-top:8px">
+          <label class="chk"><input id="qcAgree" type="checkbox"> The customer agrees this milestone was reached on day ${esc(t.det.day)}</label>${fe()}
+          <div><button class="pri" ${S.busy.has(t.a.id) ? 'disabled' : ''}>Confirm</button> <button type="button" class="lnk" data-cancel>Cancel</button></div></form>` : ''}</div>
+      <div>${g === 'conf' ? (S.form === `qc:${t.a.id}:${t.m}` ? '' : `<button class="pri" data-open="qc:${esc(t.a.id)}:${esc(t.m)}">Confirm</button>`)
+        : g === 'esc' ? `<a href="#account-${esc(t.a.id)}">Log a touchpoint</a>` : `<button data-done="${esc(t.a.id)}|${esc(t.id)}">Mark done</button>`}</div></div>`).join('') : `<p class="hint">${none}</p>`}`; }).join('')}`;
+  return `<h1>My week</h1><div class="hint" style="margin-bottom:12px">Your touchpoints, playbook steps and confirmations for the next 7 days. Riskiest and highest-ARR accounts first.${doneCount ? ` ${doneCount} marked done.` : ''}</div>${gate(body, skCards(4) + skList(5))}`;
 }
 
 // ---- Activation trend ----
@@ -639,6 +679,18 @@ function analytics() {
       <h2>Leading indicators</h2><p class="hint" style="margin-top:-4px">Customer behaviour that should move first if the path works.</p>
       <div class="cards">${ind.map(([l, v, sub, ref, good]) => `<div class="card"><div class="l">${l}</div><div class="v" style="color:${good === true ? 'var(--grn)' : good === false ? 'var(--red)' : 'inherit'}">${v}</div><div class="hint">${sub}</div><div class="hint" style="margin-top:4px"><b>${ref}</b></div></div>`).join('')}</div>
 
+      <h2>Follow-up speed</h2><p class="hint" style="margin-top:-4px">How fast the team acts on a "no aha yet" flag (day 7). The playbook target is a touchpoint within 48 hours.</p>
+      ${(() => {
+        const F = L.filter((a) => dayOf(a) >= 9 && !week1(a) && !(churned(a) && churnDay(a) < 7));
+        const fu = F.map((a) => firstFollowUp(a, 7)), got = fu.filter((x) => x != null), in48 = got.filter((x) => x <= 2).length;
+        const escNow = L.filter(escalated).length;
+        const c = [['Followed up within 48 hours', pc(rate(in48, F.length)), `${in48} of ${F.length} flagged accounts`, rate(in48, F.length) == null ? null : rate(in48, F.length) >= 80],
+          ['Median days from flag to touchpoint', got.length ? `${median(got)} days` : '—', `${got.length} accounts followed up`, got.length ? median(got) <= 2 : null],
+          ['Flags never followed up', String(F.length - got.length), 'No touchpoint after the flag', F.length - got.length === 0],
+          ['Escalated right now', String(escNow), 'Flagged 48+ hours, no touchpoint', escNow === 0]];
+        return `<div class="cards">${c.map(([l, v, sub, good]) => `<div class="card"><div class="l">${l}</div><div class="v" style="color:${good === true ? 'var(--grn)' : good === false ? 'var(--red)' : 'inherit'}">${v}</div><div class="hint">${sub}</div></div>`).join('')}</div>`;
+      })()}
+
       <h2>Where customers drop off</h2><p class="hint" style="margin-top:-4px">Share of accounts old enough for each milestone that reached it on time.${worst && worst.drop > 0 ? ` The biggest drop is at <b>${esc(worst.f.title)}</b>.` : ''}</p>
       <div class="box">${fun.map((f) => `<div style="display:grid;grid-template-columns:minmax(0,220px) minmax(0,1fr) 110px;gap:12px;align-items:center;padding:6px 0">
         <div><b>${esc(f.title)}</b><div class="hint">by day ${f.due}</div></div>
@@ -659,6 +711,7 @@ function analytics() {
         <li>Week-three activation means milestones 2 to 4 confirmed by day 21: the aha action, three people active, and the workflow running on a schedule.</li>
         <li>Churn comes from "Mark as churned" on the Account page. An account that churned by day 90 counts against the 30% goal.</li>
         <li>A verdict needs at least ${MIN_N} accounts past the checkpoint. With fewer, one account can move the rate by 10 points or more.</li>
+        <li>Follow-up speed counts accounts with no aha action by day 7 that are now past day 9, and the first CSM call, email or check logged on or after day 7.</li>
         <li>Seats are each account's current count, not a history. The 22%, 1.4 and 30% "before" figures are the real research baseline.</li>
       </ul>`;
   })();
@@ -688,6 +741,7 @@ document.addEventListener('click', async (e) => {
 document.addEventListener('keydown', (e) => { const go = e.target.closest?.('[data-go]'); if (go && e.key === 'Enter') location.hash = go.dataset.go; });
 document.addEventListener('change', (e) => {
   if (e.target.id === 'switch') location.hash = 'account-' + e.target.value;
+  if (e.target.dataset?.plan) { const a = S.rows.get(route().id); if (a) save(a, { ahaPlan: { [e.target.dataset.plan]: e.target.checked } }); return; }
   if (e.target.id === 'hypReal') { S.hypReal = e.target.checked; S.clearFields = true; render(true); }
 });
 
@@ -697,7 +751,18 @@ document.addEventListener('submit', (e) => {
   if (!S.authed) return;
   const f = e.target;
   if (f.dataset.act === 'new') return addAccount();
+  if (f.dataset.act === 'qconfirm') {
+    const qa = S.rows.get(f.dataset.id), m = f.dataset.m; if (!qa) return;
+    if (!$('qcAgree').checked) return bad('Tick that the customer agrees before confirming.');
+    const det = qa.detected?.[m] || { day: dayOf(qa) };
+    return save(qa, { milestones: { [m]: { day: det.day, by: S.uid, how: 'Seen in the product', customerAgrees: true, at: new Date().toISOString() } } });
+  }
   const a = S.rows.get(route().id); if (!a) return;
+  if (f.dataset.act === 'invite') {
+    S.form = 'inv';
+    const name = $('invName').value.trim(); if (!name) return bad('Enter who the buyer named.');
+    return save(a, { invitesById: { [newId()]: { name, day: dayOf(a), by: S.uid, at: new Date().toISOString() } } });
+  }
   if (f.dataset.act === 'churn') {
     const d = $('churnDate').value;
     if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || d > todayStr() || d < a.signedUpOn) return bad('Choose a date between sign-up and today.');
