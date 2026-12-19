@@ -151,8 +151,15 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const say = (t) => { $('msg').textContent = t; $('msg').hidden = !t; };
 const VIEWS = ['overview', 'tracker', 'my-week', 'activation', 'churn'];
 
+// Every network call gets a time limit: a request that never answers counts as failed, so nothing waits forever
+const TIMEOUT = window.RE_TIMEOUT || 12000;
+const timed = (p, ms = TIMEOUT) => { let t; return Promise.race([p, new Promise((_, rej) => { t = setTimeout(() => rej({ code: 'timeout' }), ms); })]).finally(() => clearTimeout(t)); };
+const netMsg = (e) => e?.code === 'timeout' ? "The server didn't answer in time. Check your connection, then retry."
+  : e?.code === 'quota_exceeded' ? 'The database is full. Delete some data, then retry.'
+  : e?.code === 'invalid_argument' ? 'You need Contributor access to save here. Ask the owner to change your access.'
+  : 'Check your connection, then retry.';
 const TAB = Math.random().toString(36).slice(2, 10); // this browser tab, for last-write-wins stamps
-const S = { sort: { key: 'day', dir: 'desc' }, refErr: {}, loadErr: null, slow: false, timer: 0, profileErr: false, saveErr: null, lastSave: null, formErr: '', remoteNote: '', page: { tracker: 1, tp: 1, cm: 1 }, authed: false, profile: undefined, authMode: 'signin', authMsg: null, authBusy: false, fails: 0, lockUntil: 0, stop: null, db: null, uid: null, col: null, rows: new Map(), ref: {}, confirmed: false, signedOut: '', form: null, busy: new Set(), clearArm: false, metric: 'w1', churnMode: 'active', pending: false };
+const S = { bootErr: false, actionErr: null, seeding: false, authPw: '', sort: { key: 'day', dir: 'desc' }, refErr: {}, loadErr: null, slow: false, timer: 0, profileErr: false, saveErr: null, lastSave: null, formErr: '', remoteNote: '', page: { tracker: 1, tp: 1, cm: 1 }, authed: false, profile: undefined, authMode: 'signin', authMsg: null, authBusy: false, fails: 0, lockUntil: 0, stop: null, db: null, uid: null, col: null, rows: new Map(), ref: {}, confirmed: false, signedOut: '', form: null, busy: new Set(), clearArm: false, metric: 'w1', churnMode: 'active', pending: false };
 
 // ---- Dates: day N of onboarding, from the local calendar date ----
 const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -199,12 +206,16 @@ function tasksFor(a) {
 
 // ---- Boot: who is signed in, the shared reference data, then your own accounts ----
 async function boot() {
-  S.db = await claude.use('db');
-  const user = await claude.use('user');
-  if (!S.db || !user) { S.signedOut = 'Sign in to claude.ai to use The Retention Engine.'; return render(); }
-  S.uid = await user.id();
-  if (!S.uid) { S.signedOut = 'Sign in to claude.ai to use The Retention Engine. Your records are kept under your user ID.'; return render(); }
-  const me = await user.me();
+  let user, me;
+  try {
+    S.db = await timed(claude.use('db'), TIMEOUT + 3000);
+    user = await timed(claude.use('user'), TIMEOUT + 3000);
+    if (!S.db || !user) { S.signedOut = 'Sign in to claude.ai to use The Retention Engine.'; return render(true); }
+    S.uid = await timed(user.id());
+    if (!S.uid) { S.signedOut = 'Sign in to claude.ai to use The Retention Engine. Your records are kept under your user ID.'; return render(true); }
+    me = await timed(user.me());
+  } catch (e) { S.bootErr = netMsg(e); return render(true); }
+  S.bootErr = false;
   $('who').textContent = `Signed in as ${me.name || 'you'}`;
   loadRefs();
   // Your sign-in record: email + salted password hash, in your private space
@@ -216,14 +227,14 @@ function loadRefs() {
   for (const k of ['milestones', 'baseline', 'cohorts', 'churn']) {
     if (S.ref[k]) continue;
     S.refErr[k] = false;
-    S.db.doc('reference/' + k).get().then((d) => { S.ref[k] = d.exists ? d.data() : null; render(); }).catch(() => { S.refErr[k] = true; render(); });
+    timed(S.db.doc('reference/' + k).get()).then((d) => { S.ref[k] = d.exists ? d.data() : null; render(); }).catch(() => { S.refErr[k] = true; render(); });
   }
   clearTimeout(S.refTimer); S.refSlow = false;
-  S.refTimer = setTimeout(() => { if (['milestones', 'baseline', 'cohorts', 'churn'].some((k) => S.ref[k] === undefined)) { S.refSlow = true; render(); } }, 10000);
+  S.refTimer = setTimeout(() => { if (['milestones', 'baseline', 'cohorts', 'churn'].some((k) => S.ref[k] === undefined)) { S.refSlow = true; render(); } }, TIMEOUT);
 }
 
 async function loadProfile() {
-  try { const d = await S.profileRef.get(); S.profile = d.exists ? d.data() : null; S.profileErr = false; }
+  try { const d = await timed(S.profileRef.get()); S.profile = d.exists ? d.data() : null; S.profileErr = false; }
   catch { S.profileErr = true; render(true); return; }
   if (S.profile === null) S.authMode = 'signup';
   try { if (S.profile && sessionStorage.getItem('re-session') === S.uid) S.authed = true; } catch {}
@@ -248,17 +259,20 @@ function startData() {
     render();
   }, (e) => { clearTimeout(S.timer); S.stop = null; S.slow = false; S.loadErr = e.code === 'revoked' ? 'Access to your data ended.' : "Couldn't load your accounts."; render(true); });
 }
-function armTimer() { clearTimeout(S.timer); S.timer = setTimeout(() => { if (!S.confirmed) { S.slow = true; render(); } }, 10000); }
+function armTimer() { clearTimeout(S.timer); S.timer = setTimeout(() => { if (!S.confirmed) { S.slow = true; render(); } }, TIMEOUT); }
 
 // Retry: re-read what failed; a live listener is never opened twice
 function retry() {
   say('');
+  if (S.bootErr) { S.bootErr = false; render(true); boot(); return; }
   if (S.profileErr) { S.profileErr = false; render(true); loadProfile(); return; }
   loadRefs();
-  if (S.authed && !S.stop) startData();
-  else if (S.slow) { S.slow = false; armTimer(); }
+  if (S.authed && (!S.stop || S.slow)) { if (S.stop) { S.stop(); S.stop = null; } S.slow = false; startData(); }
   render(true);
 }
+// A failed action (save, add, load samples, delete) shows inline with its own Retry
+function actionFailed(title, e, again) { S.actionErr = { title, msg: netMsg(e), again }; render(true); }
+const actionErrBox = () => S.actionErr ? `<div class="inl-err" role="alert"><div><b>${esc(S.actionErr.title)}</b> ${esc(S.actionErr.msg)}</div><button data-do="retry-action">Retry</button></div>` : '';
 
 // ---- Router ----
 function route() {
@@ -266,7 +280,7 @@ function route() {
   if (h.startsWith('account-')) return { view: 'account', id: h.slice(8) };
   return { view: VIEWS.includes(h) ? h : 'tracker' };
 }
-addEventListener('hashchange', () => { S.form = null; S.formErr = ''; S.remoteNote = ''; S.saveErr = null; S.page.tp = 1; S.page.cm = 1; render(true); scrollTo(0, 0); });
+addEventListener('hashchange', () => { S.form = null; S.formErr = ''; S.remoteNote = ''; S.actionErr = null; S.page.tp = 1; S.page.cm = 1; render(true); scrollTo(0, 0); });
 
 function render(force) {
   // don't wipe a form someone is typing in; redraw when they leave it
@@ -274,11 +288,16 @@ function render(force) {
   S.pending = false;
   const r = route();
   document.querySelectorAll('#nav a').forEach((a) => a.classList.toggle('on', a.getAttribute('href') === '#' + (r.view === 'account' ? 'tracker' : r.view)));
+  if (S.bootErr) { $('view').innerHTML = `<div class="auth"><h1>The Retention Engine</h1>${errBox("Couldn't connect. " + S.bootErr)}</div>`; return; }
   if (S.signedOut) { $('view').innerHTML = `<h1>The Retention Engine</h1><p class="hint">${esc(S.signedOut)}</p>`; $('who').textContent = 'Not signed in'; return; }
   $('nav').hidden = !S.authed; $('signOut').hidden = !S.authed; $('who').hidden = !S.authed;
-  if (!S.authed) { $('view').innerHTML = authPage(); return; }
-  const V = { overview, tracker, 'my-week': myWeek, activation, churn, account };
-  $('view').innerHTML = V[r.view](r);
+  // keep what someone typed when the page redraws (never passwords)
+  const keep = location.hash === S.lastHash && !S.clearFields ? [...$('view').querySelectorAll('input,textarea,select')].filter((e) => e.id && e.type !== 'password').map((e) => [e.id, e.type === 'checkbox' ? e.checked : e.value]) : [];
+  S.lastHash = location.hash; S.clearFields = false;
+  if (!S.authed) $('view').innerHTML = authPage();
+  else { const V = { overview, tracker, 'my-week': myWeek, activation, churn, account }; $('view').innerHTML = actionErrBox() + V[r.view](r); }
+  keep.forEach(([id, v]) => { const e = $(id); if (e) e.type === 'checkbox' ? (e.checked = v) : (e.value = v); });
+  if (!S.authed && S.authPw && $('authPw')) $('authPw').value = S.authPw;
 }
 document.addEventListener('focusout', () => setTimeout(() => { if (S.pending && !document.activeElement?.closest?.('#view form')) render(); }, 0));
 
@@ -299,13 +318,13 @@ const bad = (t) => { S.formErr = t; render(true); };
 // Your accounts: skeleton while loading, inline error + Retry if it fails
 const gate = (html, skel) => {
   if (S.loadErr) return errBox(S.loadErr) + (S.rows.size ? html : '');
-  if (!S.confirmed && !S.rows.size) return (S.slow ? errBox('This is taking longer than usual. Check your connection.') : '') + skel;
+  if (!S.confirmed && !S.rows.size) return (S.slow ? errBox("The server didn't answer in time. Check your connection, then retry.") : '') + skel;
   return html;
 };
 // Shared reference data for a screen
 const refGate = (k, title, skel) => S.refErr[k] ? `<h1>${title}</h1>${errBox("Couldn't load this screen's data.")}`
   : S.ref[k] === null ? `<h1>${title}</h1><div class="empty"><p><b>No data yet.</b> The reference data for this screen hasn't been added.</p></div>`
-  : (S.refSlow ? errBox('This is taking longer than usual. Check your connection.') : '') + skHead() + skel;
+  : (S.refSlow ? errBox("The server didn't answer in time. Check your connection, then retry.") : '') + skHead() + skel;
 
 // Active empty state: Get started
 const newAccountForm = () => `<form class="box" data-act="new"><h3>Add an enterprise account</h3>
@@ -313,11 +332,11 @@ const newAccountForm = () => `<form class="box" data-act="new"><h3>Add an enterp
   <div><label for="naDate">Signed up on</label><input id="naDate" type="date" max="${todayStr()}" value="${todayStr()}"></div>
   <div><label for="naArr">ARR (USD)</label><input id="naArr" type="number" min="0" step="1000" inputmode="numeric"></div>
   <div><label for="naSeats">Seats active</label><input id="naSeats" type="number" min="0" value="1" inputmode="numeric"></div></div>
-  ${fe()}<div style="margin-top:12px"><button class="pri">Add account</button> <button type="button" class="lnk" data-cancel>Cancel</button></div></form>`;
+  ${fe()}<div style="margin-top:12px"><button class="pri" ${S.adding ? 'disabled' : ''}>${S.adding ? 'Adding…' : 'Add account'}</button> <button type="button" class="lnk" data-cancel>Cancel</button></div></form>`;
 const emptyBox = () => S.form === 'new' ? newAccountForm() : `<div class="empty"><h2 style="margin:0 0 6px">Track your first enterprise account</h2>
   <p class="hint">Add an account you're onboarding. You'll see its risk flag, its milestones and its next touchpoint here.</p>
   <button class="pri" data-open="new">Get started</button>
-  <p class="hint" style="margin:12px 0 0">or <button class="lnk" data-do="seed">load 7 sample accounts</button> to explore first</p></div>`;
+  <p class="hint" style="margin:12px 0 0">or <button class="lnk" data-do="seed" ${S.seeding ? 'disabled' : ''}>${S.seeding ? 'loading sample accounts…' : 'load 7 sample accounts'}</button> to explore first</p></div>`;
 
 // Pagination
 const PER = { tracker: 10, tp: 5, cm: 5 };
@@ -348,7 +367,7 @@ function authPage() {
       ${m !== 'signin' ? '<div class="hint">At least 8 characters.</div>' : ''}
       <button class="pri" ${S.authBusy ? 'disabled' : ''}>${S.authBusy ? 'Please wait…' : T[1]}</button>
     </form>
-    ${S.authMsg ? `<div class="${S.authMsg[0]}" role="status">${esc(S.authMsg[1])}</div>` : ''}
+    ${S.authMsg ? (S.authMsg[2] ? `<div class="inl-err" role="alert" style="margin-top:12px"><div>${esc(S.authMsg[1])}</div><button data-do="retry-auth">Retry</button></div>` : `<div class="${S.authMsg[0]}" role="status">${esc(S.authMsg[1])}</div>`) : ''}
     ${m === 'signin' ? `<div class="switch">New here? <button class="lnk" data-auth="signup">Create an account</button><br><button class="lnk" data-auth="reset" style="margin-top:8px">Forgot your password?</button></div>`
       : `<div class="switch">Already have an account? <button class="lnk" data-auth="signin">Sign in</button></div>`}</div>`;
 }
@@ -363,7 +382,8 @@ const sameStr = (a, b) => { if (a.length !== b.length) return false; let d = 0; 
 
 async function submitAuth() {
   const email = $('authEmail').value.trim().toLowerCase(), pw = $('authPw').value, m = S.authMode;
-  const fail = (t) => { S.authMsg = ['err', t]; render(true); };
+  S.authPw = pw;
+  const fail = (t, canRetry) => { S.authMsg = ['err', t, canRetry]; render(true); };
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return fail('Enter a valid email address.');
   if (!pw) return fail('Enter your password.');
   if (m !== 'signin' && pw.length < 8) return fail('Password must be at least 8 characters.');
@@ -380,21 +400,21 @@ async function submitAuth() {
       if (m === 'reset' && (!S.profile || !sameStr(email, S.profile.email))) return fail('That email doesn\'t match your account.');
       const salt = b64(crypto.getRandomValues(new Uint8Array(16)));
       const rec = { email, salt, hash: await hashPw(pw, salt), user_id: S.uid, createdAt: S.profile?.createdAt || new Date().toISOString(), updatedAt: new Date().toISOString() };
-      await S.profileRef.set(rec);
+      await timed(S.profileRef.set(rec));
       S.profile = rec;
     }
-    S.fails = 0; S.authed = true; S.authMsg = null;
+    S.fails = 0; S.authed = true; S.authMsg = null; S.authPw = ''; S.clearFields = true;
     try { sessionStorage.setItem('re-session', S.uid); } catch {}
     startData();
     location.hash = 'tracker';
   } catch (e) {
-    fail(e?.code === 'invalid_argument' ? 'You need Contributor access to create an account here. Ask the owner to change your access.' : 'Couldn\'t reach the server. Check your connection and try again.');
+    fail(e?.code === 'invalid_argument' ? 'You need Contributor access to create an account here. Ask the owner to change your access.' : "Couldn't reach the server. " + netMsg(e), e?.code !== 'invalid_argument');
   } finally { S.authBusy = false; render(true); }
 }
 
 $('signOut').addEventListener('click', () => {
   try { sessionStorage.removeItem('re-session'); } catch {}
-  S.authed = false; S.authMode = 'signin'; S.authMsg = ['ok', 'You have signed out.'];
+  S.authed = false; S.authMode = 'signin'; S.authMsg = ['ok', 'You have signed out.']; S.authPw = ''; S.actionErr = null; S.clearFields = true;
   if (S.stop) { S.stop(); S.stop = null; }
   S.rows = new Map(); S.confirmed = false;
   history.replaceState(null, '', location.pathname + location.search);
@@ -456,7 +476,7 @@ function tracker() {
       <td>${n ? `Day ${esc(n.due)} · ${esc(n.title)}${late > 0 ? ` <span class="late">${late} day${late === 1 ? '' : 's'} overdue</span>` : ''}` : '<span class="late">None scheduled</span>'}</td>
       <td>${actDone(a)} of 3</td><td>${money(a.arr)}</td></tr>`; }).join('')}</tbody></table></div>${pg.html}`;
   return `<div class="top"><div><h1>Account tracker</h1><div class="hint">${S.confirmed ? `${L.length} account${L.length === 1 ? '' : 's'} · ${risk} at risk · ${due} need${due === 1 ? 's' : ''} a touchpoint` : S.loadErr ? '' : skLine('280px', 12)}</div></div>
-    ${L.length ? `<div style="display:flex;gap:8px;flex-wrap:wrap">${S.form === 'new' ? '' : '<button class="pri" data-open="new">Add account</button>'}<button class="danger" data-do="clear">${S.clearArm ? `Yes, delete ${L.length} accounts` : 'Delete all my data'}</button></div>` : ''}</div>
+    ${L.length ? `<div style="display:flex;gap:8px;flex-wrap:wrap">${S.form === 'new' ? '' : '<button class="pri" data-open="new">Add account</button>'}<button class="danger" data-do="clear" ${S.clearing ? 'disabled' : ''}>${S.clearing ? 'Deleting…' : S.clearArm ? `Yes, delete ${L.length} accounts` : 'Delete all my data'}</button></div>` : ''}</div>
     <div class="note">Demo version: your records are saved in this browser only. Nobody else can see them, and clearing your browser data removes them.</div>
     ${gate(body, skTable(6, 6))}`;
 }
@@ -487,7 +507,7 @@ function account(r) {
     || `<li><div class="empty" style="padding:20px"><p><b>No touchpoints yet.</b></p><button class="pri" data-open="tp">Log the first touchpoint</button></div></li>`;
   const cms = cmP.items.map((c) => `<li><b>${esc(whoLabel(c.who))}</b> <span class="hint">· day ${esc(c.day)}${c.about && c.about !== 'general' ? ' · ' + esc(c.about) : ''}</span><div>${esc(c.text)}</div></li>`).join('')
     || `<li class="hint">No comments yet. Write the first one above: what you learned, or what the customer agreed to.</li>`;
-  const saveErr = S.saveErr && S.saveErr.id === a.id ? `<div class="inl-err" role="alert"><div><b>Couldn't save.</b> ${esc(S.saveErr.msg)}</div><button data-do="retry-save">Retry</button></div>` : '';
+  const saveErr = '';
   return `<div class="top"><div><p style="margin:0 0 8px"><a href="#tracker">← Account tracker</a></p>
       <h1>${esc(a.name)} ${flagHtml(a)}</h1>
       <div class="hint">${esc(a.id)} · ${esc(a.segment)} · ${money(a.arr)} ARR · Day ${day} of 90 · ${esc(a.seats)} seat${a.seats === 1 ? '' : 's'} active</div></div>
@@ -595,12 +615,13 @@ document.addEventListener('click', async (e) => {
   const m = t.closest('[data-metric]'); if (m) { S.metric = m.dataset.metric; render(true); return; }
   const ch = t.closest('[data-churn]'); if (ch) { S.churnMode = ch.dataset.churn; render(true); return; }
   const d = t.closest('[data-done]'); if (d) { const [id, task] = d.dataset.done.split('|'); const a = S.rows.get(id); if (a) save(a, { doneTasks: { [task]: true } }); return; }
-  const am = t.closest('[data-auth]'); if (am) { S.authMode = am.dataset.auth; S.authMsg = null; render(true); return; }
+  const am = t.closest('[data-auth]'); if (am) { S.authMode = am.dataset.auth; S.authMsg = null; S.authPw = ''; render(true); return; }
   const act = t.closest('[data-do]')?.dataset.do;
-  if (act === 'seed') seed(t.closest('button'));
+  if (act === 'seed') seed();
   if (act === 'retry') retry();
-  if (act === 'retry-save' && S.lastSave) { const a = S.rows.get(S.lastSave.id); if (a) save(a, S.lastSave.fields); }
-  if (act === 'clear') clearAll(t.closest('button'));
+  if (act === 'retry-action' && S.actionErr) { const again = S.actionErr.again; S.actionErr = null; render(true); again(); }
+  if (act === 'retry-auth' && !S.authBusy) submitAuth();
+  if (act === 'clear') clearAll();
 });
 document.addEventListener('keydown', (e) => { const go = e.target.closest?.('[data-go]'); if (go && e.key === 'Enter') location.hash = go.dataset.go; });
 document.addEventListener('change', (e) => { if (e.target.id === 'switch') location.hash = 'account-' + e.target.value; });
@@ -641,51 +662,55 @@ async function addAccount() {
   if (!(Number.isInteger(Number(seats)) && Number(seats) >= 0)) return bad('Seats must be a whole number, zero or more.');
   let id; do { id = 'ACC-' + (1000 + Math.floor(Math.random() * 9000)); } while (S.rows.has(id));
   const at = new Date().toISOString();
+  S.actionErr = null; S.adding = true; render(true);
   try {
-    await S.col.doc(id).set({ id, name, segment: 'Enterprise', arr: arr === '' ? null : Number(arr), seats: Number(seats), pathWeek: 1, signedUpOn: date,
+    await timed(S.col.doc(id).set({ id, name, segment: 'Enterprise', arr: arr === '' ? null : Number(arr), seats: Number(seats), pathWeek: 1, signedUpOn: date,
       milestones: { m1: { day: 0, by: S.uid, how: 'Added by you', at } }, detected: {}, doneTasks: {}, followUpDay: null,
       nextTouchpoint: { due: 7, type: 'CSM call', title: 'Week 1 check-in', detail: 'Check the team has reached the aha action.' },
-      touchpointsById: {}, commentsById: {}, user_id: S.uid, updatedAt: at, updatedBy: TAB });
-    S.form = null; S.formErr = ''; location.hash = 'account-' + id;
-  } catch (e) { bad(e.code === 'quota_exceeded' ? 'The database is full. Delete some data and try again.' : "Couldn't add the account. Check your connection and try again."); }
+      touchpointsById: {}, commentsById: {}, user_id: S.uid, updatedAt: at, updatedBy: TAB }));
+    S.form = null; S.formErr = ''; S.clearFields = true; location.hash = 'account-' + id;
+  } catch (e) { actionFailed("Couldn't add the account.", e, addAccount); }
+  finally { S.adding = false; render(true); }
 }
 
 // One write at a time per account, always stamped with your user_id
 async function save(a, fields) {
   if (S.busy.has(a.id)) return;
-  S.busy.add(a.id); S.saveErr = null; S.formErr = ''; S.remoteNote = ''; S.lastSave = { id: a.id, fields };
+  S.busy.add(a.id); S.actionErr = null; S.formErr = ''; S.remoteNote = ''; render(true);
   if (document.activeElement) document.activeElement.blur();
   try {
     // update() merges: only these fields change, stamped with when and from which tab; the server keeps the last write
-    await S.col.doc(a.id).update({ ...fields, user_id: S.uid, updatedAt: new Date().toISOString(), updatedBy: TAB });
-    S.form = null; S.lastSave = null;
+    await timed(S.col.doc(a.id).update({ ...fields, user_id: S.uid, updatedAt: new Date().toISOString(), updatedBy: TAB }));
+    S.form = null; S.clearFields = true;
   } catch (e) {
-    S.saveErr = { id: a.id, msg: e.code === 'quota_exceeded' ? 'The database is full. Delete some data, then retry.' : 'Check your connection, then retry. Nothing was lost on this page.' };
+    // same change, same ids: retrying never adds a comment or touchpoint twice
+    actionFailed("Couldn't save.", e, () => save(S.rows.get(a.id) || a, fields));
   } finally { S.busy.delete(a.id); render(true); }
 }
 
-async function seed(btn) {
-  btn.disabled = true; btn.textContent = 'Loading…';
+async function seed() {
+  if (S.seeding) return;
+  S.seeding = true; S.actionErr = null; render(true);
   try {
-    const s = await S.db.doc('reference/samples').get();
+    const s = await timed(S.db.doc('reference/samples').get());
     if (!s.exists) throw new Error('none');
     const today = todayStr();
     for (const x of s.data().accounts) {
       const { day, owner, ...rest } = x;
-      await S.col.doc(x.id).set({ ...rest, signedUpOn: addDays(today, -day), user_id: S.uid, followUpDay: null, doneTasks: {}, touchpointsById: {}, commentsById: {}, updatedAt: new Date().toISOString(), updatedBy: TAB });
+      if (S.rows.has(x.id)) continue; // already loaded on an earlier try
+      await timed(S.col.doc(x.id).set({ ...rest, signedUpOn: addDays(today, -day), user_id: S.uid, followUpDay: null, doneTasks: {}, touchpointsById: {}, commentsById: {}, updatedAt: new Date().toISOString(), updatedBy: TAB }));
     }
-  } catch (e) {
-    say(e.code === 'invalid_argument' ? 'You need Contributor access to save data here. Ask the owner to change your access.' : "Couldn't load the sample accounts. Try again.");
-    btn.disabled = false; btn.textContent = 'Load 7 sample accounts';
-  }
+  } catch (e) { actionFailed("Couldn't load the sample accounts.", e, seed); }
+  finally { S.seeding = false; render(true); }
 }
 
-async function clearAll(btn) {
-  if (!S.clearArm) { S.clearArm = true; render(true); setTimeout(() => { S.clearArm = false; render(); }, 5000); return; }
-  S.clearArm = false; btn.disabled = true;
-  try { for (const id of [...S.rows.keys()]) await S.col.doc(id).delete(); }
-  catch { say("Couldn't delete everything. Try again."); }
-  render(true);
+async function clearAll(confirmed) {
+  if (S.clearing) return;
+  if (!S.clearArm && !confirmed) { S.clearArm = true; render(true); setTimeout(() => { S.clearArm = false; render(); }, 5000); return; }
+  S.clearArm = false; S.clearing = true; S.actionErr = null; render(true);
+  try { for (const id of [...S.rows.keys()]) await timed(S.col.doc(id).delete()); }
+  catch (e) { actionFailed("Couldn't delete everything.", e, () => clearAll(true)); }
+  finally { S.clearing = false; render(true); }
 }
 
 addEventListener('claude:export', (e) => e.detail.setRows('#view table', list().map((a) => ({ Account: a.name, ID: a.id, Day: String(dayOf(a)), Flag: FLAG[flagOf(a)][0], 'Next touchpoint': a.nextTouchpoint ? `Day ${a.nextTouchpoint.due} · ${a.nextTouchpoint.title}` : 'None scheduled', Milestones: `${actDone(a)} of 3` }))));
