@@ -20,6 +20,7 @@ Hosted document database (one per artifact). Each user's records live in a priva
 |---|---|---|
 | Account | id, user_id, name, segment, signedUpOn, arr, seats, milestones (m1–m5), detected, nextTouchpoint, touchpointsById, commentsById, doneTasks, followUpDay, updatedAt, updatedBy | One document per enterprise account at `data/users/{user_id}/lists/accounts/{id}`. The day count is worked out from `signedUpOn`, not stored. Comments, touchpoints, milestones and done tasks are stored by their own ID, so simultaneous edits merge; the same field edited twice: last write wins. |
 | User profile (sign-in) | user_id, email, salt, hash, createdAt, updatedAt | One per user at `data/users/{user_id}/profile`. The password is never stored, only a salted PBKDF2 hash (SHA-256, 210,000 rounds). |
+| Visit (analytics) | analytics/{user_id} → sessions{id: start, last, views, screens{name: count}, first} | One record per person, holding their visits (newest 300). Written only by that person; read only by the owner on the Analytics page: visitors, page views, views per visit, duration, bounce rate. |
 | Reference data | `reference/milestones`, `reference/baseline`, `reference/cohorts`, `reference/churn`, `reference/samples` | Shared and read-only: milestone definitions, the real research numbers (30%, 22%, 1.4) and quotes, illustrative monthly history, the churn curve, and the 7 sample accounts. |
 
 **Production path:** a Postgres version of the same model, with row level security and Supabase email login, is written and tested locally in [supabase/](supabase/README.md) and [app/](app/index.html). It needs a Supabase project to run.
@@ -31,6 +32,7 @@ _Who can see / do what? Where are the auth boundaries?_
 - **Two sign-ins.** Users must be signed in to claude.ai, which gives the platform their user ID. The app then asks for its own email and password.
 - **Only your own records.** Each user's accounts and profile live in a private area keyed to their `user_id`, and every record also carries that `user_id`. The page only reads records where `user_id` matches the session. Nobody else can read or write them, including the artifact owner.
 - **Reference data:** anyone with access can read it; only the owner can change it.
+- **Analytics:** each visitor writes only their own visit record; only the owner can read them all. The sign-in page tells people visits are counted.
 - **Saving needs Contributor access.** Viewers can open the page but can't write anything.
 - **Sign-in protection:** five wrong passwords lock sign-in for 30 seconds. Sessions end when the tab closes or on Sign out.
 - **Limits:** emails are not verified, because the app cannot send email. A password reset needs the matching email, since the claude.ai sign-in already proves who the user is.
