@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>The Retention Engine</title>
-<meta name="claude:search" content="A working app for an enterprise onboarding team, backed by a hosted database, opening on an email and password sign-in page: an overview of the retention baseline, an account tracker with at-risk flags, an account page to confirm milestones, log touchpoints and comment, a weekly task list, activation and churn charts, and an owner-only analytics page of visitors, page views, depth, duration and bounce rate. Each signed-in person sees only their own accounts. Confluence-style tables with a top menu; also called a customer success tracker or onboarding CRM.">
+<meta name="claude:search" content="A working app for an enterprise onboarding team, backed by a hosted database, opening on an email and password sign-in page: an overview of the retention baseline, an account tracker with at-risk flags, an account page to confirm milestones, log touchpoints and comment, a weekly task list, activation and churn charts, and a hypothesis check that tests week-three activation and 90-day churn against their goals. Each signed-in person sees only their own accounts. Confluence-style tables with a top menu; also called a customer success tracker or onboarding CRM.">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#fff,#1d2125);--soft:light-dark(#f7f8f9,#22272b);--ink:light-dark(#172b4d,#dee4ea);--sub:light-dark(#44546f,#9fadbc);--line:light-dark(#dfe1e6,#38414a);--blue:light-dark(#0c66e4,#579dff);--bluebg:light-dark(#e9f2ff,#1c2b41);--red:light-dark(#ae2e24,#fd9891);--redbg:light-dark(#ffeceb,#42221f);--amb:light-dark(#7f5f01,#f5cd47);--ambbg:light-dark(#fff7d6,#3d3008);--grn:light-dark(#216e4e,#7ee2b8);--grnbg:light-dark(#dcfff1,#1c3329)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
@@ -52,7 +52,7 @@ blockquote{margin:0;border-left:3px solid var(--line);padding:4px 14px;font-styl
 <header>
   <b>The Retention Engine</b>
   <nav id="nav" aria-label="Screens">
-    <a href="#overview">Overview</a><a href="#tracker">Account tracker</a><a href="#my-week">My week</a><a href="#activation">Activation trend</a><a href="#churn">Churn curve</a><a href="#analytics" id="navAnalytics" hidden>Analytics</a>
+    <a href="#overview">Overview</a><a href="#tracker">Account tracker</a><a href="#my-week">My week</a><a href="#activation">Activation trend</a><a href="#churn">Churn curve</a><a href="#analytics">Hypothesis</a>
   </nav>
   <span class="hint"><span id="who">Connecting…</span> <button class="lnk" id="signOut" hidden style="margin-left:8px">Sign out</button></span>
 </header>
@@ -108,7 +108,7 @@ const netMsg = (e) => e?.code === 'timeout' ? "The server didn't answer in time.
   : e?.code === 'invalid_argument' ? 'You need Contributor access to save here. Ask the owner to change your access.'
   : 'Check your connection, then retry.';
 const TAB = Math.random().toString(36).slice(2, 10); // this browser tab, for last-write-wins stamps
-const S = { anRange: '7', anExcludeMe: true, anState: null, isOwner: false, bootErr: false, actionErr: null, seeding: false, authPw: '', sort: { key: 'day', dir: 'desc' }, refErr: {}, loadErr: null, slow: false, timer: 0, profileErr: false, saveErr: null, lastSave: null, formErr: '', remoteNote: '', page: { tracker: 1, tp: 1, cm: 1 }, authed: false, profile: undefined, authMode: 'signin', authMsg: null, authBusy: false, fails: 0, lockUntil: 0, stop: null, db: null, uid: null, col: null, rows: new Map(), ref: {}, confirmed: false, signedOut: '', form: null, busy: new Set(), clearArm: false, metric: 'w1', churnMode: 'active', pending: false };
+const S = { hypReal: false, bootErr: false, actionErr: null, seeding: false, authPw: '', sort: { key: 'day', dir: 'desc' }, refErr: {}, loadErr: null, slow: false, timer: 0, profileErr: false, saveErr: null, lastSave: null, formErr: '', remoteNote: '', page: { tracker: 1, tp: 1, cm: 1 }, authed: false, profile: undefined, authMode: 'signin', authMsg: null, authBusy: false, fails: 0, lockUntil: 0, stop: null, db: null, uid: null, col: null, rows: new Map(), ref: {}, confirmed: false, signedOut: '', form: null, busy: new Set(), clearArm: false, metric: 'w1', churnMode: 'active', pending: false };
 
 // ---- Dates: day N of onboarding, from the local calendar date ----
 const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -128,12 +128,14 @@ function flagOf(a) {
 }
 const needsTouchpoint = (a) => !a.nextTouchpoint || a.nextTouchpoint.due <= dayOf(a) + 1;
 const followedUp = (a) => flagOf(a) !== 'ok' && a.followUpDay != null && !needsTouchpoint(a);
-const atRisk = (a) => flagOf(a) !== 'ok' && !followedUp(a);
+const churned = (a) => !!a.churnedOn;
+const churnDay = (a) => a.churnedOn && a.signedUpOn ? Math.round((parseDay(a.churnedOn) - parseDay(a.signedUpOn)) / 864e5) : null;
+const atRisk = (a) => !churned(a) && flagOf(a) !== 'ok' && !followedUp(a);
 const actDone = (a) => ACT.filter((m) => a.milestones?.[m]).length;
 const week1 = (a) => !!(a.milestones?.m2 && a.milestones.m2.day <= 7);
 const week3 = (a) => ACT.every((m) => a.milestones?.[m] && a.milestones[m].day <= 21);
 const FLAG = { no_aha: ['No aha yet', 'f-no_aha'], buyer: ['Buyer only', 'f-buyer'], ok: ['On track', 'f-ok'] };
-const flagHtml = (a) => { const [l, c] = followedUp(a) ? ['Followed up', 'f-fu'] : FLAG[flagOf(a)]; return `<span class="flag ${c}">${l}</span>`; };
+const flagHtml = (a) => { if (churned(a)) return `<span class="flag" style="background:var(--soft);color:var(--sub)">Churned day ${churnDay(a)}</span>`; const [l, c] = followedUp(a) ? ['Followed up', 'f-fu'] : FLAG[flagOf(a)]; return `<span class="flag ${c}">${l}</span>`; };
 const money = (n) => n == null ? '—' : '$' + Math.round(n / 1000) + 'k';
 const whoLabel = (w) => w === S.uid ? 'You' : (w || 'Someone');
 const pct = (n, d) => d ? Math.round((n / d) * 100) : null;
@@ -166,8 +168,7 @@ async function boot() {
     S.isOwner = await timed(user.isOwner());
   } catch (e) { S.bootErr = netMsg(e); return render(true); }
   S.bootErr = false;
-  $('navAnalytics').hidden = !S.isOwner;
-  startTracking();
+
   $('who').textContent = `Signed in as ${me.name || 'you'}`;
   loadRefs();
   // Your sign-in record: email + salted password hash, in your private space
@@ -239,8 +240,6 @@ function render(force) {
   if (!force && document.activeElement?.closest?.('#view form')) { S.pending = true; return; }
   S.pending = false;
   const r = route();
-  const screen = S.bootErr || S.signedOut ? null : !S.authed ? 'sign-in' : r.view;
-  if (screen && (screen !== AN.screen || location.hash !== AN.hash)) { AN.screen = screen; AN.hash = location.hash; trackView(screen); }
   document.querySelectorAll('#nav a').forEach((a) => a.classList.toggle('on', a.getAttribute('href') === '#' + (r.view === 'account' ? 'tracker' : r.view)));
   if (S.bootErr) { $('view').innerHTML = `<div class="auth"><h1>The Retention Engine</h1>${errBox("Couldn't connect. " + S.bootErr)}</div>`; return; }
   if (S.signedOut) { $('view').innerHTML = `<h1>The Retention Engine</h1><p class="hint">${esc(S.signedOut)}</p>`; $('who').textContent = 'Not signed in'; return; }
@@ -323,8 +322,7 @@ function authPage() {
     </form>
     ${S.authMsg ? (S.authMsg[2] ? `<div class="inl-err" role="alert" style="margin-top:12px"><div>${esc(S.authMsg[1])}</div><button data-do="retry-auth">Retry</button></div>` : `<div class="${S.authMsg[0]}" role="status">${esc(S.authMsg[1])}</div>`) : ''}
     ${m === 'signin' ? `<div class="switch">New here? <button class="lnk" data-auth="signup">Create an account</button><br><button class="lnk" data-auth="reset" style="margin-top:8px">Forgot your password?</button></div>`
-      : `<div class="switch">Already have an account? <button class="lnk" data-auth="signin">Sign in</button></div>`}
-    <p class="hint" style="margin:20px 0 0;text-align:center">This app records which screens you open and for how long, to measure usage. Only the owner sees the totals.</p></div>`;
+      : `<div class="switch">Already have an account? <button class="lnk" data-auth="signin">Sign in</button></div>`}</div>`;
 }
 
 const b64 = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf)));
@@ -465,7 +463,10 @@ function account(r) {
   const saveErr = '';
   return `<div class="top"><div><p style="margin:0 0 8px"><a href="#tracker">← Account tracker</a></p>
       <h1>${esc(a.name)} ${flagHtml(a)}</h1>
-      <div class="hint">${esc(a.id)} · ${esc(a.segment)} · ${money(a.arr)} ARR · Day ${day} of 90 · ${esc(a.seats)} seat${a.seats === 1 ? '' : 's'} active</div></div>
+      <div class="hint">${esc(a.id)} · ${esc(a.segment)} · ${money(a.arr)} ARR · Day ${day} of 90 · ${esc(a.seats)} seat${a.seats === 1 ? '' : 's'} active</div>
+      <div style="margin-top:8px">${churned(a) ? `Churned on ${esc(a.churnedOn)}. <button class="lnk" data-unchurn>Undo</button>`
+        : S.form === 'churn' ? `<form class="form" data-act="churn" style="display:flex;gap:8px;align-items:end;flex-wrap:wrap;margin:0"><div><label for="churnDate">Customer left on</label><input id="churnDate" type="date" min="${esc(a.signedUpOn)}" max="${todayStr()}" value="${todayStr()}" style="width:auto"></div>${fe()}<button class="pri">Mark as churned</button><button type="button" class="lnk" data-cancel>Cancel</button></form>`
+        : `<button class="lnk" data-open="churn">Mark as churned</button>`}</div></div>
       <div style="width:240px"><label for="switch">Switch account</label><select id="switch">${list().map((x) => `<option value="${esc(x.id)}" ${x.id === a.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></div></div>
     ${saveErr}${S.remoteNote ? `<div class="inl-note" role="status">${esc(S.remoteNote)}</div>` : ''}
     ${why ? `<div class="note" style="background:var(--redbg);color:var(--red);border:0"><b>${why[0]}</b> ${why[1]}</div>` : ''}
@@ -559,138 +560,110 @@ function churn() {
     <h2>Your accounts</h2>${gate(L.length ? `<p>${churned} of ${L.length} of your accounts have churned. ${L.filter((a) => dayOf(a) >= 90).length} have reached day 90.</p>` : `<div class="empty"><p><b>No accounts yet.</b> Add one to track its churn risk.</p><button class="pri" data-go="tracker">Get started</button></div>`, skLine('60%'))}`;
 }
 
-// ---- Visit tracking ----
-// One visit = one browser tab session; it ends after 30 minutes without activity.
-// Each visitor writes only their own record (analytics/<their id>); only the owner can read them all.
-const AN = { s: null, ref: null, created: false, chain: Promise.resolve(), screen: null, hash: null, lastInput: Date.now() };
-const IDLE = 30 * 60e3;
-function anSession() {
-  if (AN.s && Date.now() - Date.parse(AN.s.last) < IDLE) return AN.s;
-  let s = null; try { s = JSON.parse(sessionStorage.getItem('re-visit') || 'null'); } catch {}
-  if (!s || Date.now() - Date.parse(s.last) >= IDLE) { const now = new Date().toISOString(); s = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), start: now, last: now, views: 0, screens: {}, first: null }; }
-  return (AN.s = s);
-}
-const anSave = () => { try { sessionStorage.setItem('re-visit', JSON.stringify(AN.s)); } catch {} };
-function trackView(screen) {
-  const s = anSession();
-  s.views += 1; s.screens[screen] = (s.screens[screen] || 0) + 1; s.first ||= screen; s.last = new Date().toISOString();
-  anSave(); anFlush();
-}
-function anFlush() {
-  if (!AN.ref || !AN.s) return;
-  const s = AN.s, rec = { start: s.start, last: s.last, views: s.views, screens: { ...s.screens }, first: s.first };
-  // in the background, one write at a time; a failed write never blocks the app
-  AN.chain = AN.chain.then(async () => {
-    if (!AN.created) {
-      const d = await timed(AN.ref.get());
-      const old = d.exists ? (d.data().sessions || {}) : null;
-      if (!old) await timed(AN.ref.set({ sessions: { [s.id]: rec } }));
-      else if (Object.keys(old).length >= 300) { // keep the newest 299 visits per person
-        const keepIds = Object.entries(old).sort((a, b) => (a[1].start < b[1].start ? 1 : -1)).slice(0, 299);
-        await timed(AN.ref.set({ sessions: { ...Object.fromEntries(keepIds), [s.id]: rec } }));
-      } else await timed(AN.ref.update({ sessions: { [s.id]: rec } }));
-      AN.created = true;
-    } else await timed(AN.ref.update({ sessions: { [s.id]: rec } }));
-  }).catch(() => { AN.created = false; });
-}
-function startTracking() {
-  if (AN.ref || !S.uid) return;
-  AN.ref = S.db.doc('analytics/' + S.uid);
-  anFlush();
-  // time on product: refresh "last active" while the tab is visible and someone has used it in the last 2 minutes
-  ['pointerdown', 'keydown', 'scroll'].forEach((t) => addEventListener(t, () => { AN.lastInput = Date.now(); }, { passive: true, capture: true }));
-  setInterval(() => {
-    if (document.visibilityState !== 'visible' || Date.now() - AN.lastInput > 120e3 || !AN.s) return;
-    anSession().last = new Date().toISOString(); anSave(); anFlush();
-  }, 30e3);
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && AN.s && Date.now() - AN.lastInput < 120e3) { AN.s.last = new Date().toISOString(); anSave(); anFlush(); } });
-}
+// ---- Hypothesis check: end-user behaviour that proves or disproves the hypothesis ----
+const MIN_N = 10; // fewer accounts than this past a checkpoint: too early to judge
+const median = (xs) => { if (!xs.length) return null; const v = [...xs].sort((a, b) => a - b), m = Math.floor(v.length / 2); return v.length % 2 ? v[m] : (v[m - 1] + v[m]) / 2; };
+const isFake = (a) => !!a.test || (S.ref.sampleIds || []).includes(a.id) || ['ACC-1447', 'ACC-1275', 'ACC-1593', 'ACC-1122', 'ACC-1325', 'ACC-1330', 'ACC-1080'].includes(a.id);
+const churnBy90 = (a) => churned(a) && churnDay(a) <= 90;
+const rate = (n, d) => d ? (n / d) * 100 : null;
+const pc = (v) => v == null ? '—' : Math.round(v) + '%';
 
-// ---- Analytics (owner only) ----
-const SCREEN_NAMES = { 'sign-in': 'Sign in', overview: 'Overview', tracker: 'Account tracker', account: 'Account page', 'my-week': 'My week', activation: 'Activation trend', churn: 'Churn curve', analytics: 'Analytics' };
-function loadAnalytics() {
-  S.anState = 'loading'; S.anErr = '';
-  timed(S.db.collection('analytics').get())
-    .then((snap) => { S.anDocs = snap.docs.map((d) => ({ id: d.id, ...d.data() })); S.anState = 'ready'; S.anAt = new Date(); render(true); })
-    .catch((e) => { S.anState = 'error'; S.anErr = netMsg(e); render(true); });
-}
-const fmtDur = (ms) => { const t = Math.round(ms / 1000), m = Math.floor(t / 60), sec = t % 60; return m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : m ? `${m}m ${String(sec).padStart(2, '0')}s` : `${sec}s`; };
-function anMetrics(list) {
-  const visits = list.length, pv = list.reduce((n, x) => n + (x.views || 0), 0);
-  return {
-    visitors: new Set(list.map((x) => x.visitor)).size, pv, visits,
-    vpv: visits ? pv / visits : null,
-    dur: visits ? list.reduce((n, x) => n + x.dur, 0) / visits : null,
-    bounce: visits ? (list.filter((x) => (x.views || 0) <= 1).length / visits) * 100 : null,
-  };
-}
 function analytics() {
-  if (!S.isOwner) return `<h1>Analytics</h1><div class="empty"><p><b>Only the owner of this app can see analytics.</b></p><button class="pri" data-go="tracker">Back to your accounts</button></div>`;
-  if (!S.anState) loadAnalytics();
-  const head = (extra = '') => `<div class="top"><div><h1>Analytics</h1><div class="hint">How people use The Retention Engine.${S.anAt ? ` Updated ${S.anAt.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.` : ''}</div></div>${extra}</div>`;
-  if (S.anState === 'error') return head() + errBox("Couldn't load analytics. " + S.anErr, 'an-refresh');
-  if (S.anState !== 'ready') return head() + `${skCards(5)}<div style="height:16px"></div>${skBlock(240)}${skTable(5, 4)}`;
+  const title = '<h1>Hypothesis check</h1>';
+  const b = S.ref.baseline;
+  const all = list(), fake = all.filter(isFake).length;
+  const L = S.hypReal ? all.filter((a) => !isFake(a)) : all;
+  const toggle = `<label class="chk" style="margin:0"><input id="hypReal" type="checkbox" ${S.hypReal ? 'checked' : ''}> Real accounts only</label>`;
+  const head = `<div class="top"><div>${title}<div class="hint">Is the guided three-week activation path working for your customers? Every number here comes from their behaviour in your accounts.</div></div>${S.rows.size ? toggle : ''}</div>`;
+  const body = (() => {
+    if (!all.length) return emptyBox();
+    if (!L.length) return `<div class="empty"><h2 style="margin:0 0 6px">No real accounts yet</h2><p class="hint">All ${all.length} accounts are sample or test data. Add the enterprise accounts you're onboarding to start the real test.</p><button class="pri" data-go="tracker">Add an account</button></div>`;
 
-  const R = { 7: 'Last 7 days', 30: 'Last 30 days', all: 'All time' }, days = S.anRange === 'all' ? null : Number(S.anRange || 7);
-  const all = S.anDocs.filter((d) => !(S.anExcludeMe && d.id === S.uid)).flatMap((d) => Object.entries(d.sessions || {}).map(([id, x]) => ({ id, visitor: d.id, ...x, t: Date.parse(x.start), dur: Math.max(0, Date.parse(x.last) - Date.parse(x.start)) }))).filter((x) => !isNaN(x.t));
-  const now = Date.now(), span = days * 864e5;
-  const cur = days ? all.filter((x) => x.t > now - span) : all, prev = days ? all.filter((x) => x.t > now - 2 * span && x.t <= now - span) : null;
-  const M = anMetrics(cur), P = prev && prev.length ? anMetrics(prev) : null;
-  const delta = (k, fmt, lowerIsBetter) => {
-    if (!P || P[k] == null || M[k] == null) return `<div class="delta flat">${days ? 'No earlier period to compare' : '&nbsp;'}</div>`;
-    const d = M[k] - P[k]; if (Math.abs(d) < 1e-9) return `<div class="delta flat">No change vs previous ${days} days</div>`;
-    const good = lowerIsBetter ? d < 0 : d > 0;
-    return `<div class="delta ${good ? 'up' : 'down'}">${d > 0 ? '▲' : '▼'} ${fmt(Math.abs(d))} vs previous ${days} days</div>`;
-  };
-  const n1 = (v) => v.toFixed(1), int = (v) => String(Math.round(v)), pctf = (v) => Math.round(v) + '%';
-  const cards = [
-    ['Visitors', M.visitors, int, 'Unique people who reached the product', 'visitors'],
-    ['Page views', M.pv, int, 'Total screens loaded', 'pv'],
-    ['Views per visit', M.vpv, n1, 'Depth: how far they explored', 'vpv'],
-    ['Visit duration', M.dur, fmtDur, 'Average time on product per visit', 'dur'],
-    ['Bounce rate', M.bounce, pctf, 'Left after one screen: the honesty metric', 'bounce', true, (v) => Math.round(v) + ' pts'],
-  ];
-  const controls = `<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
-    <select id="anRange" aria-label="Date range" style="width:auto">${Object.entries(R).map(([k, l]) => `<option value="${k}" ${String(S.anRange || 7) === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
-    <label class="chk" style="margin:0 8px"><input id="anMe" type="checkbox" ${S.anExcludeMe ? 'checked' : ''}> Exclude my own visits</label>
-    <button data-do="an-refresh">Refresh</button></div>`;
-  if (!all.length) return head(controls) + `<div class="empty"><h2 style="margin:0 0 6px">No visits recorded yet</h2><p class="hint">Visits are counted from today. Share the app with your team at Contributor level, then come back here.</p>${S.anExcludeMe ? '<button class="pri" data-do="an-include-me">Include my own visits</button>' : ''}</div>`;
+    // ---- the two success tests ----
+    const p21 = L.filter((a) => dayOf(a) >= 21), act21 = p21.filter(week3);
+    const p90 = L.filter((a) => dayOf(a) >= 90), ch90 = p90.filter(churnBy90);
+    const actRate = rate(act21.length, p21.length), churnRate = rate(ch90.length, p90.length);
+    const tests = [
+      { name: 'Week-three activation', goal: 'Above 80%', base: 'Before: not measured', v: actRate, n: p21.length, hit: act21.length,
+        verdict: p21.length < MIN_N ? 'early' : actRate > 80 ? 'met' : 'not', what: `${act21.length} of ${p21.length} accounts past day 21 confirmed milestones 2 to 4 by day 21.`, wait: `Needs at least ${MIN_N} accounts past day 21 (${p21.length} so far).` },
+      { name: '90-day churn', goal: 'Below 30%', base: 'Before: 30%', v: churnRate, n: p90.length, hit: ch90.length,
+        verdict: p90.length < MIN_N ? 'early' : churnRate < 30 ? 'met' : 'not', what: `${ch90.length} of ${p90.length} accounts past day 90 churned within 90 days.`, wait: `Needs at least ${MIN_N} accounts past day 90 (${p90.length} so far; the oldest is on day ${Math.max(0, ...L.map((a) => dayOf(a) ?? 0))}).` },
+    ];
+    const V = { met: ['Met', 'var(--grnbg)', 'var(--grn)'], not: ['Not met', 'var(--redbg)', 'var(--red)'], early: ['Too early to tell', 'var(--soft)', 'var(--sub)'] };
+    const overall = tests.some((t) => t.verdict === 'not') ? ['Not supported yet', 'At least one success test is failing. See which below.', 'not']
+      : tests.every((t) => t.verdict === 'met') ? ['Supported', 'Both success tests pass.', 'met']
+      : ['Too early to tell', 'Not enough accounts have reached the checkpoints to judge.', 'early'];
 
-  // daily visitors and page views
-  const nDays = days || 30, dayKey = (t) => ymd(new Date(t));
-  const keys = rng(nDays).map((i) => ymd(new Date(now - (nDays - 1 - i) * 864e5)));
-  const per = Object.fromEntries(keys.map((k) => [k, { v: new Set(), pv: 0 }]));
-  all.filter((x) => x.t > now - nDays * 864e5).forEach((x) => { const k = dayKey(x.t); if (per[k]) { per[k].v.add(x.visitor); per[k].pv += x.views || 0; } });
-  const W = 760, H = 220, max = Math.max(1, ...keys.map((k) => per[k].pv)), bw = (W - 60) / nDays;
-  const y = (v) => H - 28 - (v / max) * (H - 48);
-  const step = nDays > 14 ? 5 : 1;
-  const chart = `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Visitors and page views per day, ${esc(R[S.anRange || 7] || 'last 30 days')}">
-    ${[0, 0.5, 1].map((f) => `<line x1="40" x2="${W - 10}" y1="${y(max * f)}" y2="${y(max * f)}" stroke="var(--line)"/><text x="34" y="${y(max * f) + 4}" text-anchor="end">${Math.round(max * f)}</text>`).join('')}
-    ${keys.map((k, i) => { const x = 46 + i * bw, w = Math.max(2, bw * 0.38); return `<rect x="${x}" y="${y(per[k].pv)}" width="${w}" height="${H - 28 - y(per[k].pv)}" fill="var(--blue)" rx="2"><title>${k}: ${per[k].pv} page views</title></rect>
-      <rect x="${x + w + 1}" y="${y(per[k].v.size)}" width="${w}" height="${H - 28 - y(per[k].v.size)}" fill="var(--grn)" rx="2"><title>${k}: ${per[k].v.size} visitors</title></rect>
-      ${i % step === 0 || i === nDays - 1 ? `<text x="${x + w}" y="${H - 8}" text-anchor="middle">${parseDay(k).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</text>` : ''}`; }).join('')}</svg>`;
+    // ---- leading indicators ----
+    const p7 = L.filter((a) => dayOf(a) >= 7), aha7 = p7.filter(week1);
+    const ahaDays = L.filter((a) => a.milestones?.m2).map((a) => a.milestones.m2.day);
+    const seats21 = p21.length ? p21.reduce((n, a) => n + (a.seats || 0), 0) / p21.length : null;
+    const p8 = L.filter((a) => dayOf(a) >= 8 && !churned(a)), buyer = p8.filter((a) => (a.seats ?? 0) <= 1);
+    const ind = [
+      ['Reached the aha action in week one', pc(rate(aha7.length, p7.length)), `${aha7.length} of ${p7.length} accounts past day 7`, 'Before: 22%', rate(aha7.length, p7.length) == null ? null : rate(aha7.length, p7.length) > 22],
+      ['Median days to the aha action', ahaDays.length ? `${median(ahaDays)} days` : '—', `${ahaDays.length} accounts have reached it`, 'Target: by day 7', ahaDays.length ? median(ahaDays) <= 7 : null],
+      ['Seats active per account after day 21', seats21 == null ? '—' : seats21.toFixed(1), `${p21.length} accounts past day 21`, 'Before: 1.4 · Goal: 2 or more', seats21 == null ? null : seats21 >= 2],
+      ['Accounts where only the buyer is active', pc(rate(buyer.length, p8.length)), `${buyer.length} of ${p8.length} live accounts past day 8`, 'Lower is better', null],
+    ];
 
-  // screens
-  const scr = {}; cur.forEach((x) => { Object.entries(x.screens || {}).forEach(([k, n]) => { (scr[k] ||= { pv: 0, entry: 0, bounce: 0 }).pv += n; }); if (x.first) { (scr[x.first] ||= { pv: 0, entry: 0, bounce: 0 }).entry++; if ((x.views || 0) <= 1) scr[x.first].bounce++; } });
-  const rows = Object.entries(scr).sort((a, b) => b[1].pv - a[1].pv);
+    // ---- funnel: on-time milestone completion among accounts old enough ----
+    const defs = (S.ref.milestones?.items || []).length ? S.ref.milestones.items : ['m1', 'm2', 'm3', 'm4', 'm5'].map((id) => ({ id, title: id }));
+    const DUE = { m1: 0, m2: 7, m3: 14, m4: 21, m5: 90 };
+    const fun = defs.map((d) => { const el = L.filter((a) => dayOf(a) >= DUE[d.id]); const ok = el.filter((a) => a.milestones?.[d.id] && a.milestones[d.id].day <= DUE[d.id]); return { ...d, due: DUE[d.id], n: el.length, ok: ok.length, r: rate(ok.length, el.length) }; });
+    const drops = fun.slice(1, 4).map((f, i) => ({ f, drop: (fun[i].r ?? 0) - (f.r ?? 0) })).filter((x) => x.f.n); // activation milestones only
+    const worst = drops.length ? drops.reduce((a, b) => (b.drop > a.drop ? b : a)) : null;
 
-  return head(controls) + `
-    <div class="cards">${cards.map(([l, v, f, def, k, low, df]) => `<div class="card"><div class="l">${l}</div><div class="v" ${k === 'bounce' && v > 50 ? 'style="color:var(--red)"' : ''}>${v == null ? '—' : f(v)}</div>${delta(k, df || f, low)}<div class="hint" style="margin-top:6px">${def}</div></div>`).join('')}</div>
-    <p class="hint">${R[S.anRange || 7]}: ${M.visits} visit${M.visits === 1 ? '' : 's'} by ${M.visitors} ${M.visitors === 1 ? 'person' : 'people'}${S.anExcludeMe ? ', not counting you' : ''}.</p>
-    <h2>Per day</h2>
-    <div class="box"><div class="legend"><span><i style="background:var(--blue)"></i>Page views</span><span><i style="background:var(--grn)"></i>Visitors</span></div>${chart}</div>
-    <h2>Screens</h2>
-    ${rows.length ? `<div class="scroll"><table class="stack"><thead><tr><th>Screen</th><th>Page views</th><th>Share</th><th>Visits that started here</th><th>Bounced from here</th></tr></thead>
-    <tbody>${rows.map(([k, v]) => `<tr><td><b>${esc(SCREEN_NAMES[k] || k)}</b></td><td>${v.pv}</td><td>${M.pv ? Math.round((v.pv / M.pv) * 100) : 0}%</td><td>${v.entry}</td><td>${v.entry ? `${v.bounce} (${Math.round((v.bounce / v.entry) * 100)}%)` : '—'}</td></tr>`).join('')}</tbody></table></div>` : '<p class="hint">No visits in this period.</p>'}
-    <h2>How these are counted</h2>
-    <ul class="hint" style="padding-left:18px;line-height:1.7">
-      <li>A visitor is a person signed in to claude.ai who opened the app. People with view-only access can't be recorded.</li>
-      <li>A visit starts when someone opens the app in a browser tab and ends after 30 minutes without activity. Every screen they load, including the sign-in screen, is a page view.</li>
-      <li>Duration runs from a visit's first to its last activity, counted only while the tab is visible and in use, so a one-screen visit often counts as 0s.</li>
-      <li>Counting started on 19 December 2026; earlier visits aren't included.</li>
-    </ul>`;
+    // ---- does activation predict retention? ----
+    const grp = (A) => { const o = A.filter((a) => dayOf(a) >= 90); return { n: A.length, risk: A.filter(atRisk).length, ch: A.filter(churned).length, n90: o.length, c90: rate(o.filter(churnBy90).length, o.length) }; };
+    const ga = grp(p21.filter(week3)), gn = grp(p21.filter((a) => !week3(a)));
+
+    // ---- by sign-up month ----
+    const by = {}; L.forEach((a) => { if (a.signedUpOn) (by[a.signedUpOn.slice(0, 7)] ||= []).push(a); });
+    const months = Object.entries(by).sort().reverse().map(([k, A]) => {
+      const a7 = A.filter((a) => dayOf(a) >= 7), a21 = A.filter((a) => dayOf(a) >= 21), a90 = A.filter((a) => dayOf(a) >= 90);
+      return `<tr><td><b>${esc(parseDay(k + '-01').toLocaleDateString(undefined, { month: 'short', year: 'numeric' }))}</b></td><td>${A.length}</td>
+        <td>${a7.length ? `${pc(rate(a7.filter(week1).length, a7.length))} <span class="hint">(${a7.filter(week1).length}/${a7.length})</span>` : '<span class="hint">Not yet</span>'}</td>
+        <td>${a21.length ? `${pc(rate(a21.filter(week3).length, a21.length))} <span class="hint">(${a21.filter(week3).length}/${a21.length})</span>` : '<span class="hint">Not yet</span>'}</td>
+        <td>${(A.reduce((n, a) => n + (a.seats || 0), 0) / A.length).toFixed(1)}</td>
+        <td>${a90.length ? `${pc(rate(a90.filter(churnBy90).length, a90.length))} <span class="hint">(${a90.filter(churnBy90).length}/${a90.length})</span>` : `<span class="hint">${A.filter(churned).length} churned so far</span>`}</td></tr>`;
+    }).join('');
+
+    const fakeNote = !S.hypReal && fake ? `<div class="inl-note" role="status" style="background:var(--ambbg);color:var(--amb)"><b>${fake} of ${all.length} accounts are sample or test data,</b> so these results are not evidence yet. Tick "Real accounts only" once real accounts are in.</div>` : '';
+    return `${fakeNote}
+      <div class="callout" style="margin-bottom:16px">${esc(b?.hypothesis || '')}</div>
+      <div class="box" style="border-color:${V[overall[2]][2]}"><div class="hint">Verdict so far</div><div style="font-size:26px;font-weight:700;color:${V[overall[2]][2]}">${overall[0]}</div><div>${overall[1]}</div>${!S.hypReal && fake ? `<div class="hint" style="margin-top:6px">Based on ${fake === all.length ? 'sample and test data only' : `${all.length} accounts, ${fake} of them sample or test data`}.</div>` : ''}</div>
+      <div class="cols">${tests.map((t) => `<div class="card"><div style="display:flex;justify-content:space-between;gap:8px;align-items:start"><div class="l">${t.name}</div><span class="flag" style="background:${V[t.verdict][1]};color:${V[t.verdict][2]}">${V[t.verdict][0]}</span></div>
+        <div class="v">${t.n ? pc(t.v) : '—'}</div><div class="hint">Goal: ${t.goal} · ${t.base}</div>
+        <div style="margin-top:8px;font-size:14px">${t.n ? t.what : 'No account has reached this checkpoint yet.'}${t.verdict === 'early' ? ' ' + t.wait : ''}</div></div>`).join('')}</div>
+
+      <h2>Leading indicators</h2><p class="hint" style="margin-top:-4px">Customer behaviour that should move first if the path works.</p>
+      <div class="cards">${ind.map(([l, v, sub, ref, good]) => `<div class="card"><div class="l">${l}</div><div class="v" style="color:${good === true ? 'var(--grn)' : good === false ? 'var(--red)' : 'inherit'}">${v}</div><div class="hint">${sub}</div><div class="hint" style="margin-top:4px"><b>${ref}</b></div></div>`).join('')}</div>
+
+      <h2>Where customers drop off</h2><p class="hint" style="margin-top:-4px">Share of accounts old enough for each milestone that reached it on time.${worst && worst.drop > 0 ? ` The biggest drop is at <b>${esc(worst.f.title)}</b>.` : ''}</p>
+      <div class="box">${fun.map((f) => `<div style="display:grid;grid-template-columns:minmax(0,220px) minmax(0,1fr) 110px;gap:12px;align-items:center;padding:6px 0">
+        <div><b>${esc(f.title)}</b><div class="hint">by day ${f.due}</div></div>
+        <div style="background:var(--soft);border-radius:3px;height:22px"><div style="width:${f.r ?? 0}%;height:100%;border-radius:3px;background:${worst && worst.f.id === f.id ? 'var(--red)' : 'var(--blue)'}"></div></div>
+        <div style="text-align:right">${f.n ? `<b>${pc(f.r)}</b> <span class="hint">${f.ok}/${f.n}</span>` : '<span class="hint">None old enough</span>'}</div></div>`).join('')}</div>
+
+      <h2>Does activation predict retention?</h2><p class="hint" style="margin-top:-4px">The hypothesis assumes activated accounts stay. Compare accounts past day 21 that activated in week three with those that didn't.</p>
+      <div class="scroll"><table class="stack"><thead><tr><th>Accounts past day 21</th><th>Accounts</th><th>At risk now</th><th>Churned so far</th><th>90-day churn</th></tr></thead><tbody>
+        ${[['Activated by day 21', ga], ['Not activated', gn]].map(([l, g]) => `<tr><td><b>${l}</b></td><td>${g.n}</td><td>${g.n ? `${pc(rate(g.risk, g.n))} <span class="hint">(${g.risk})</span>` : '—'}</td><td>${g.ch}</td><td>${g.n90 ? pc(g.c90) + ` <span class="hint">of ${g.n90} past day 90</span>` : '<span class="hint">None past day 90 yet</span>'}</td></tr>`).join('')}
+      </tbody></table></div>
+
+      <h2>By sign-up month</h2>
+      <div class="scroll"><table class="stack"><thead><tr><th>Sign-up month</th><th>Accounts</th><th>Week-one aha</th><th>Week-three activation</th><th>Seats / account</th><th>90-day churn</th></tr></thead><tbody>${months}</tbody></table></div>
+
+      <h2>How this is measured</h2>
+      <ul class="hint" style="padding-left:18px;line-height:1.7">
+        <li>Each account counts at a checkpoint only once it has reached that day: day 7 for week one, day 21 for week three, day 90 for churn.</li>
+        <li>Week-three activation means milestones 2 to 4 confirmed by day 21: the aha action, three people active, and the workflow running on a schedule.</li>
+        <li>Churn comes from "Mark as churned" on the Account page. An account that churned by day 90 counts against the 30% goal.</li>
+        <li>A verdict needs at least ${MIN_N} accounts past the checkpoint. With fewer, one account can move the rate by 10 points or more.</li>
+        <li>Seats are each account's current count, not a history. The 22%, 1.4 and 30% "before" figures are the real research baseline.</li>
+      </ul>`;
+  })();
+  return head + gate(body, `${skBlock(90)}<div class="cols">${skBlock(150)}${skBlock(150)}</div>${skCards(4)}`);
 }
-
 // ---- Clicks and forms ----
 document.addEventListener('click', async (e) => {
   const t = e.target;
@@ -698,6 +671,7 @@ document.addEventListener('click', async (e) => {
   const o = t.closest('[data-open]'); if (o) { S.form = o.dataset.open; S.formErr = ''; render(true); setTimeout(() => $('view').querySelector('form:not([data-act=comment]) input, form:not([data-act=comment]) select')?.focus(), 0); return; }
   if (t.closest('[data-cancel]')) { S.form = null; S.formErr = ''; render(true); return; }
   const sb = t.closest('[data-sort]'); if (sb) { const k = sb.dataset.sort; S.sort = S.sort.key === k ? { key: k, dir: S.sort.dir === 'asc' ? 'desc' : 'asc' } : { key: k, dir: SORT_FIRST[k] }; S.page.tracker = 1; try { localStorage.setItem('re-sort', JSON.stringify(S.sort)); } catch {} render(true); return; }
+  if (t.closest('[data-unchurn]')) { const a = S.rows.get(route().id); if (a) save(a, { churnedOn: null }); return; }
   const pgb = t.closest('[data-page]'); if (pgb) { const [k, n] = pgb.dataset.page.split('|'); S.page[k] = Number(n); render(true); if (k === 'tracker') scrollTo(0, 0); return; }
   const m = t.closest('[data-metric]'); if (m) { S.metric = m.dataset.metric; render(true); return; }
   const ch = t.closest('[data-churn]'); if (ch) { S.churnMode = ch.dataset.churn; render(true); return; }
@@ -706,8 +680,7 @@ document.addEventListener('click', async (e) => {
   const act = t.closest('[data-do]')?.dataset.do;
   if (act === 'seed') seed();
   if (act === 'retry') retry();
-  if (act === 'an-refresh') { loadAnalytics(); render(true); }
-  if (act === 'an-include-me') { S.anExcludeMe = false; render(true); }
+  if (act === 'hyp-real') { S.hypReal = true; render(true); }
   if (act === 'retry-action' && S.actionErr) { const again = S.actionErr.again; S.actionErr = null; render(true); again(); }
   if (act === 'retry-auth' && !S.authBusy) submitAuth();
   if (act === 'clear') clearAll();
@@ -715,8 +688,7 @@ document.addEventListener('click', async (e) => {
 document.addEventListener('keydown', (e) => { const go = e.target.closest?.('[data-go]'); if (go && e.key === 'Enter') location.hash = go.dataset.go; });
 document.addEventListener('change', (e) => {
   if (e.target.id === 'switch') location.hash = 'account-' + e.target.value;
-  if (e.target.id === 'anRange') { S.anRange = e.target.value; S.clearFields = true; render(true); }
-  if (e.target.id === 'anMe') { S.anExcludeMe = e.target.checked; S.clearFields = true; render(true); }
+  if (e.target.id === 'hypReal') { S.hypReal = e.target.checked; S.clearFields = true; render(true); }
 });
 
 document.addEventListener('submit', (e) => {
@@ -726,6 +698,11 @@ document.addEventListener('submit', (e) => {
   const f = e.target;
   if (f.dataset.act === 'new') return addAccount();
   const a = S.rows.get(route().id); if (!a) return;
+  if (f.dataset.act === 'churn') {
+    const d = $('churnDate').value;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || d > todayStr() || d < a.signedUpOn) return bad('Choose a date between sign-up and today.');
+    return save(a, { churnedOn: d });
+  }
   const day = dayOf(a), at = new Date().toISOString();
   // Each save writes only what changed. Maps merge key by key, so two people
   // adding comments at once both keep theirs; the same field edited twice: last write wins.
