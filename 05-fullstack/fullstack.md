@@ -8,7 +8,9 @@ _The working, shareable link that survives real users._
 
 https://claude.ai/artifact/BZA5XrkdK3frWnpPrtkrzo
 
-The Retention Engine runs as a Claude artifact with a hosted database. It opens on an email and password sign-in page, then shows all six screens: Overview, Account tracker, Account page, My week, Activation trend and Churn curve. The link is private to the owner until it is shared from its Share menu; teammates need **Contributor** access to save their own data. Page source: [live-app/index.html](live-app/index.html).
+**Public demo (GitHub Pages):** https://allisongorecki.github.io/vibe-coding-project/ — the same app with sign-in and all six screens, saving data in each visitor's browser only. Source: [docs/index.html](../docs/index.html).
+
+**Full version (Claude):** The Retention Engine runs as a Claude artifact with a hosted database. It opens on an email and password sign-in page, then shows all six screens: Overview, Account tracker, Account page, My week, Activation trend and Churn curve. The link is private to the owner until it is shared from its Share menu; teammates need **Contributor** access to save their own data. Page source: [live-app/index.html](live-app/index.html).
 
 ## Data schema
 
