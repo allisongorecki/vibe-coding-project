@@ -6,7 +6,7 @@
 <title>The Retention Engine</title>
 <meta name="claude:search" content="A working app for an enterprise onboarding team, backed by a hosted database, opening on an email and password sign-in page: an overview of the retention baseline, an account tracker with at-risk flags, an account page to confirm milestones, log touchpoints and comment, a weekly task list, activation and churn charts, a hypothesis check that tests week-three activation and 90-day churn against their goals, and playbook tasks with 48-hour escalation. Each signed-in person sees only their own accounts. Confluence-style tables with a top menu; also called a customer success tracker or onboarding CRM.">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#fff,#1d2125);--soft:light-dark(#f7f8f9,#22272b);--ink:light-dark(#172b4d,#dee4ea);--sub:light-dark(#44546f,#9fadbc);--line:light-dark(#dfe1e6,#38414a);--blue:light-dark(#0c66e4,#579dff);--bluebg:light-dark(#e9f2ff,#1c2b41);--red:light-dark(#ae2e24,#fd9891);--redbg:light-dark(#ffeceb,#42221f);--amb:light-dark(#7f5f01,#f5cd47);--ambbg:light-dark(#fff7d6,#3d3008);--grn:light-dark(#216e4e,#7ee2b8);--grnbg:light-dark(#dcfff1,#1c3329)}
+:root{color-scheme:light dark;--bg:light-dark(#fff,#1d2125);--soft:light-dark(#f7f8f9,#22272b);--ink:light-dark(#172b4d,#dee4ea);--sub:light-dark(#44546f,#9fadbc);--line:light-dark(#dfe1e6,#38414a);--blue:light-dark(#3466cf,#8fb4ff);--bluebg:light-dark(#edf3ff,#1f2b40);--red:light-dark(#b5375f,#f59ab8);--redbg:light-dark(#fdebf1,#3f2230);--amb:light-dark(#8a6516,#f0cf7a);--ambbg:light-dark(#fdf4de,#382e14);--grn:light-dark(#29705a,#8fdcb9);--grnbg:light-dark(#e4f5ed,#1c3329);--escbg:light-dark(#f8d3e0,#5a2a3d);--esc:light-dark(#9b2c52,#ffc2d6)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;overflow-x:clip}
@@ -86,6 +86,8 @@ label{font-size:12px;font-weight:600;color:var(--sub)}
 .inl-err button{background:var(--bg);color:var(--red)}
 .inl-note{background:var(--bluebg);color:var(--blue);border-radius:3px;padding:8px 12px;margin:0 0 12px;font-size:14px}
 .sortb{background:none;padding:0;min-height:0;font:inherit;font-weight:600;color:inherit;display:inline-flex;gap:4px;align-items:center}.sortb:hover{color:var(--blue)}
+th[aria-sort]{padding:0}th[aria-sort] .sortb{display:flex;width:100%;min-height:40px;padding:10px 12px;box-sizing:border-box;justify-content:flex-start}th[aria-sort]:hover{background:#EBECF0}
+.sortb .ar{color:var(--sub);opacity:.45;font-size:11px}.sortb.on .ar{color:var(--blue);opacity:1}.sortb:hover .ar{opacity:1}
 .delta{font-size:13px;font-weight:600;margin-top:2px}.up{color:var(--grn)}.down{color:var(--red)}.flat{color:var(--sub)}
 .legend{display:flex;gap:16px;flex-wrap:wrap;font-size:13px;color:var(--sub)}.legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;vertical-align:-1px}
 .wtabs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;margin-bottom:20px}
@@ -119,7 +121,7 @@ const netMsg = (e) => e?.code === 'timeout' ? "The server didn't answer in time.
   : e?.code === 'invalid_argument' ? 'You need Contributor access to save here. Ask the owner to change your access.'
   : 'Check your connection, then retry.';
 const TAB = Math.random().toString(36).slice(2, 10); // this browser tab, for last-write-wins stamps
-const S = { weekScope: 'all', weekTab: null, hypReal: false, bootErr: false, actionErr: null, seeding: false, authPw: '', sort: { key: 'day', dir: 'desc' }, refErr: {}, loadErr: null, slow: false, timer: 0, profileErr: false, saveErr: null, lastSave: null, formErr: '', remoteNote: '', page: { tracker: 1, tp: 1, cm: 1 }, authed: false, profile: undefined, authMode: 'signin', authMsg: null, authBusy: false, fails: 0, lockUntil: 0, stop: null, db: null, uid: null, col: null, rows: new Map(), ref: {}, confirmed: false, signedOut: '', form: null, busy: new Set(), clearArm: false, metric: 'w1', churnMode: 'active', pending: false };
+const S = { weekScope: 'all', weekTab: null, hypReal: false, bootErr: false, actionErr: null, seeding: false, authPw: '', sort: { key: 'day', dir: 'desc' }, sortDirs: {}, refErr: {}, loadErr: null, slow: false, timer: 0, profileErr: false, saveErr: null, lastSave: null, formErr: '', remoteNote: '', page: { tracker: 1, tp: 1, cm: 1 }, authed: false, profile: undefined, authMode: 'signin', authMsg: null, authBusy: false, fails: 0, lockUntil: 0, stop: null, db: null, uid: null, col: null, rows: new Map(), ref: {}, confirmed: false, signedOut: '', form: null, busy: new Set(), clearArm: false, metric: 'w1', churnMode: 'active', pending: false };
 
 // ---- Dates: day N of onboarding, from the local calendar date ----
 const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -160,7 +162,7 @@ const actDone = (a) => ACT.filter((m) => a.milestones?.[m]).length;
 const week1 = (a) => !!(a.milestones?.m2 && a.milestones.m2.day <= 7);
 const week3 = (a) => ACT.every((m) => a.milestones?.[m] && a.milestones[m].day <= 21);
 const FLAG = { no_aha: ['No aha yet', 'f-no_aha'], buyer: ['Buyer only', 'f-buyer'], aha_soon: ['Aha due', 'f-buyer'], ok: ['On track', 'f-ok'] };
-const flagHtml = (a) => { if (churned(a)) return `<span class="flag" style="background:var(--soft);color:var(--sub)">Churned day ${churnDay(a)}</span>`; const [l, c] = followedUp(a) ? ['Followed up', 'f-fu'] : FLAG[flagOf(a)]; return `<span class="flag ${c}">${l}</span>${escalated(a) ? ' <span class="flag" style="background:var(--red);color:light-dark(#fff,#1d2125)">Escalated</span>' : ''}`; };
+const flagHtml = (a) => { if (churned(a)) return `<span class="flag" style="background:var(--soft);color:var(--sub)">Churned day ${churnDay(a)}</span>`; const [l, c] = followedUp(a) ? ['Followed up', 'f-fu'] : FLAG[flagOf(a)]; return `<span class="flag ${c}">${l}</span>${escalated(a) ? ' <span class="flag" style="background:var(--escbg);color:var(--esc)">Escalated</span>' : ''}`; };
 const money = (n) => n == null ? '—' : '$' + Math.round(n / 1000) + 'k';
 const whoLabel = (w) => w === S.uid ? 'You' : (w || 'Someone');
 const pct = (n, d) => d ? Math.round((n / d) * 100) : null;
@@ -465,7 +467,8 @@ function sorted(L) {
   const f = SORTS[S.sort.key], d = S.sort.dir === 'asc' ? 1 : -1;
   return [...L].sort((a, b) => { const x = f(a), y = f(b); return (x < y ? -1 : x > y ? 1 : (a.name || '').localeCompare(b.name || '')) * (x === y ? 1 : d); });
 }
-const th = (key, label) => { const on = S.sort.key === key; return `<th aria-sort="${on ? (S.sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'}"><button class="sortb" data-sort="${key}">${label}<span aria-hidden="true">${on ? (S.sort.dir === 'asc' ? '▲' : '▼') : ''}</span></button></th>`; };
+const dirOf = (key) => S.sort.key === key ? S.sort.dir : (S.sortDirs[key] || SORT_FIRST[key]); // each column keeps its own direction
+const th = (key, label) => { const on = S.sort.key === key, dir = dirOf(key); return `<th aria-sort="${on ? (dir === 'asc' ? 'ascending' : 'descending') : 'none'}"><button class="sortb ${on ? 'on' : ''}" data-sort="${key}" title="Sort ${dir === 'asc' ? 'ascending' : 'descending'}">${label}<span class="ar" aria-hidden="true">${dir === 'asc' ? '▲' : '▼'}</span></button></th>`; };
 
 function tracker() {
   const L = sorted(list());
@@ -760,10 +763,10 @@ function analytics() {
         return `<div class="cards">${c.map(([l, v, sub, good]) => `<div class="card"><div class="l">${l}</div><div class="v" style="color:${good === true ? 'var(--grn)' : good === false ? 'var(--red)' : 'inherit'}">${v}</div><div class="hint">${sub}</div></div>`).join('')}</div>`;
       })()}
 
-      <h2>Where customers drop off</h2><p class="hint" style="margin-top:-4px">Share of accounts old enough for each milestone that reached it on time.${worst && worst.drop > 0 ? ` The biggest drop is at <b>${esc(worst.f.title)}</b>.` : ''}</p>
+      <h2>How many customers reach each milestone</h2><p class="hint" style="margin-top:-4px">Each bar is the share of accounts that reached the milestone on time, out of those old enough for it. Higher is better.${worst && worst.drop > 0 ? ` The biggest fall is from <b>${esc(fun[fun.indexOf(worst.f) - 1].title)}</b> to <b>${esc(worst.f.title)}</b>: ${Math.round(worst.drop)} points fewer.` : ''}</p>
       <div class="box">${fun.map((f) => `<div style="display:grid;grid-template-columns:minmax(0,220px) minmax(0,1fr) 110px;gap:12px;align-items:center;padding:6px 0">
         <div><b>${esc(f.title)}</b><div class="hint">by day ${f.due}</div></div>
-        <div style="background:var(--soft);border-radius:3px;height:22px"><div style="width:${f.r ?? 0}%;height:100%;border-radius:3px;background:${worst && worst.f.id === f.id ? 'var(--red)' : 'var(--blue)'}"></div></div>
+        <div style="background:var(--soft);border-radius:3px;height:22px"><div style="width:${f.r ?? 0}%;height:100%;border-radius:3px;background:var(--blue)"></div></div>
         <div style="text-align:right">${f.n ? `<b>${pc(f.r)}</b> <span class="hint">${f.ok}/${f.n}</span>` : '<span class="hint">None old enough</span>'}</div></div>`).join('')}</div>
 
       <h2>Does activation predict retention?</h2><p class="hint" style="margin-top:-4px">The hypothesis assumes activated accounts stay. Compare accounts past day 21 that activated in week three with those that didn't.</p>
@@ -792,7 +795,7 @@ document.addEventListener('click', async (e) => {
   const go = t.closest('[data-go]'); if (go && (go.tagName === 'BUTTON' || !t.closest('a,button'))) { if (go.dataset.go === 'tracker' && location.hash === '#tracker') { S.form = 'new'; render(true); } else location.hash = go.dataset.go; return; }
   const o = t.closest('[data-open]'); if (o) { S.form = o.dataset.open; S.formErr = ''; render(true); setTimeout(() => $('view').querySelector('form:not([data-act=comment]) input, form:not([data-act=comment]) select')?.focus(), 0); return; }
   if (t.closest('[data-cancel]')) { S.form = null; S.formErr = ''; render(true); return; }
-  const sb = t.closest('[data-sort]'); if (sb) { const k = sb.dataset.sort; S.sort = S.sort.key === k ? { key: k, dir: S.sort.dir === 'asc' ? 'desc' : 'asc' } : { key: k, dir: SORT_FIRST[k] }; S.page.tracker = 1; try { localStorage.setItem('re-sort', JSON.stringify(S.sort)); } catch {} render(true); return; }
+  const sb = t.closest('[data-sort]'); if (sb) { const k = sb.dataset.sort; S.sort = S.sort.key === k ? { key: k, dir: S.sort.dir === 'asc' ? 'desc' : 'asc' } : { key: k, dir: dirOf(k) }; S.sortDirs[k] = S.sort.dir; S.page.tracker = 1; try { localStorage.setItem('re-sort', JSON.stringify(S.sort)); localStorage.setItem('re-sort-dirs', JSON.stringify(S.sortDirs)); } catch {} render(true); return; }
   if (t.closest('[data-unchurn]')) { const a = S.rows.get(route().id); if (a) save(a, { churnedOn: null }); return; }
   const ws = t.closest('[data-wscope]'); if (ws) { S.weekScope = ws.dataset.wscope; S.page.week = 1; S.weekTab = null; render(true); return; }
   const wt = t.closest('[data-wtab]'); if (wt) { setWeekTab(wt.dataset.wtab, true); return; }
@@ -939,6 +942,7 @@ async function clearAll(confirmed) {
 addEventListener('claude:export', (e) => e.detail.setRows('#view table', list().map((a) => ({ Account: a.name, ID: a.id, Day: String(dayOf(a)), Flag: FLAG[flagOf(a)][0], 'Next touchpoint': a.nextTouchpoint ? `Day ${a.nextTouchpoint.due} · ${a.nextTouchpoint.title}` : 'None scheduled', Milestones: `${actDone(a)} of 3` }))));
 
 try { const v = JSON.parse(localStorage.getItem('re-sort') || 'null'); if (v && SORTS[v.key] && /^(asc|desc)$/.test(v.dir)) S.sort = v; } catch {}
+try { const v = JSON.parse(localStorage.getItem('re-sort-dirs') || '{}'); Object.keys(SORTS).forEach((k) => { if (/^(asc|desc)$/.test(v[k])) S.sortDirs[k] = v[k]; }); } catch {}
 render(true);
 boot();
 }
