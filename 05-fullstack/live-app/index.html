@@ -119,7 +119,7 @@ const netMsg = (e) => e?.code === 'timeout' ? "The server didn't answer in time.
   : e?.code === 'invalid_argument' ? 'You need Contributor access to save here. Ask the owner to change your access.'
   : 'Check your connection, then retry.';
 const TAB = Math.random().toString(36).slice(2, 10); // this browser tab, for last-write-wins stamps
-const S = { weekTab: null, hypReal: false, bootErr: false, actionErr: null, seeding: false, authPw: '', sort: { key: 'day', dir: 'desc' }, refErr: {}, loadErr: null, slow: false, timer: 0, profileErr: false, saveErr: null, lastSave: null, formErr: '', remoteNote: '', page: { tracker: 1, tp: 1, cm: 1 }, authed: false, profile: undefined, authMode: 'signin', authMsg: null, authBusy: false, fails: 0, lockUntil: 0, stop: null, db: null, uid: null, col: null, rows: new Map(), ref: {}, confirmed: false, signedOut: '', form: null, busy: new Set(), clearArm: false, metric: 'w1', churnMode: 'active', pending: false };
+const S = { weekScope: 'all', weekTab: null, hypReal: false, bootErr: false, actionErr: null, seeding: false, authPw: '', sort: { key: 'day', dir: 'desc' }, refErr: {}, loadErr: null, slow: false, timer: 0, profileErr: false, saveErr: null, lastSave: null, formErr: '', remoteNote: '', page: { tracker: 1, tp: 1, cm: 1 }, authed: false, profile: undefined, authMode: 'signin', authMsg: null, authBusy: false, fails: 0, lockUntil: 0, stop: null, db: null, uid: null, col: null, rows: new Map(), ref: {}, confirmed: false, signedOut: '', form: null, busy: new Set(), clearArm: false, metric: 'w1', churnMode: 'active', pending: false };
 
 // ---- Dates: day N of onboarding, from the local calendar date ----
 const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -144,6 +144,13 @@ const teamTps = (a) => tpsOf(a).filter((t) => t.by || ['CSM call', 'Email', 'Che
 const firstFollowUp = (a, start) => { const d = teamTps(a).map((t) => t.day).filter((d) => d >= start); return d.length ? Math.min(...d) - start : null; };
 const escalated = (a) => { if (churned(a)) return false; const st = FLAG_START[flagOf(a)]; return st != null && dayOf(a) >= st + 2 && firstFollowUp(a, st) == null; };
 const invitesOf = (a) => Object.values(a.invitesById || {});
+// owners: who on the onboarding team looks after each account
+const TEAM = ['You', 'CSM 2', 'Onboarding lead', 'Solutions engineer'];
+const ownerOf = (a) => TEAM.includes(a.owner) ? a.owner : 'You';
+const MS_NAMES = { m2: 'Aha action reached', m3: 'Three people active', m4: 'Workflow runs on a schedule' };
+// the first activation milestone an account missed on time, once it is old enough to judge
+const stuckAt = (a) => { const d = dayOf(a); for (const [m, due] of [['m2', 7], ['m3', 14], ['m4', 21]]) { if (d < due) return null; if (!(a.milestones?.[m] && a.milestones[m].day <= due)) return m; } return null; };
+const mostStuck = (A) => { const n = {}; A.forEach((a) => { const m = stuckAt(a); if (m) n[m] = (n[m] || 0) + 1; }); const top = Object.entries(n).sort((x, y) => y[1] - x[1])[0]; return top ? `${MS_NAMES[top[0]]} (${top[1]})` : null; };
 const needsTouchpoint = (a) => !a.nextTouchpoint || a.nextTouchpoint.due <= dayOf(a) + 1;
 const followedUp = (a) => flagOf(a) !== 'ok' && a.followUpDay != null && !needsTouchpoint(a);
 const churned = (a) => !!a.churnedOn;
@@ -520,7 +527,7 @@ function account(r) {
       <div style="margin-top:8px">${churned(a) ? `Churned on ${esc(a.churnedOn)}. <button class="lnk" data-unchurn>Undo</button>`
         : S.form === 'churn' ? `<form class="form" data-act="churn" style="display:flex;gap:8px;align-items:end;flex-wrap:wrap;margin:0"><div><label for="churnDate">Customer left on</label><input id="churnDate" type="date" min="${esc(a.signedUpOn)}" max="${todayStr()}" value="${todayStr()}" style="width:auto"></div>${fe()}<button class="pri">Mark as churned</button><button type="button" class="lnk" data-cancel>Cancel</button></form>`
         : `<button class="lnk" data-open="churn">Mark as churned</button>`}</div></div>
-      <div style="width:240px"><label for="switch">Switch account</label><select id="switch">${list().map((x) => `<option value="${esc(x.id)}" ${x.id === a.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></div></div>
+      <div style="width:240px;display:grid;gap:8px"><div><label for="ownerSel">Owner</label><select id="ownerSel" data-own="${esc(a.id)}">${TEAM.map((m) => `<option ${m === ownerOf(a) ? 'selected' : ''}>${esc(m)}</option>`).join('')}</select></div><div><label for="switch">Switch account</label><select id="switch">${list().map((x) => `<option value="${esc(x.id)}" ${x.id === a.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></div></div></div>
     ${saveErr}${S.remoteNote ? `<div class="inl-note" role="status">${esc(S.remoteNote)}</div>` : ''}
     ${why ? `<div class="note" style="background:var(--redbg);color:var(--red);border:0"><b>${why[0]}</b> ${why[1]}</div>` : ''}
     ${ahaBox}${teamBox}
@@ -544,7 +551,8 @@ function account(r) {
 
 // ---- My week ----
 function myWeek() {
-  const tasks = list().flatMap(tasksFor).sort((x, y) => priority(y) - priority(x));
+  const allTasks = list().flatMap(tasksFor).sort((x, y) => priority(y) - priority(x));
+  const tasks = S.weekScope === 'mine' ? allTasks.filter((t) => ownerOf(t.a) === 'You') : allTasks;
   const G = [['esc', 'Escalated', 'Escalated: no touchpoint 48 hours after a flag', 'Nothing escalated. Every flag has a touchpoint within 48 hours.'],
     ['over', 'Overdue', 'Overdue', 'Nothing overdue.'],
     ['tom', 'Due today or tomorrow', 'Due today or tomorrow', 'Nothing due today or tomorrow.'],
@@ -559,6 +567,7 @@ function myWeek() {
 
   const row = (t, g) => `<div class="task">
       <div><span class="type">${esc(t.type)}</span>${t.play ? ' <span class="type" style="background:var(--bluebg);color:var(--blue)">Playbook</span>' : ''} <a href="#account-${esc(t.a.id)}"><b>${esc(t.a.name)}</b></a> ${flagHtml(t.a)} <span class="hint">${money(t.a.arr)} ARR</span><div>${esc(t.task)}</div><div class="hint ${g === 'over' || g === 'esc' ? 'late' : ''}">${esc(t.when)}</div>
+        <label class="hint" style="display:inline-flex;gap:6px;align-items:center;margin-top:6px;font-weight:400">Owner <select data-own="${esc(t.a.id)}" aria-label="Owner of ${esc(t.a.name)}" style="width:auto;font-size:14px;padding:2px 6px">${TEAM.map((m) => `<option ${m === ownerOf(t.a) ? 'selected' : ''}>${esc(m)}</option>`).join('')}</select></label>
         ${S.form === `qc:${t.a.id}:${t.m}` ? `<form class="form" data-act="qconfirm" data-id="${esc(t.a.id)}" data-m="${esc(t.m)}" style="margin-top:8px">
           <label class="chk"><input id="qcAgree" type="checkbox"> The customer agrees this milestone was reached on day ${esc(t.det.day)}</label>${fe()}
           <div><button class="pri" ${S.busy.has(t.a.id) ? 'disabled' : ''}>Confirm</button> <button type="button" class="lnk" data-cancel>Cancel</button></div></form>` : ''}</div>
@@ -567,12 +576,19 @@ function myWeek() {
 
   const pg = paginate('week', tasks.filter((t) => t.group === sel));
   const body = !S.rows.size ? emptyBox() : !tasks.length ? `<div class="empty"><h2 style="margin:0 0 6px">You're all caught up</h2><p class="hint">No touchpoints are due in the next 7 days and nothing is waiting to be confirmed.</p><button class="pri" data-go="tracker">Review your accounts</button></div>` : `
+    <div class="tabs" role="group" aria-label="Whose tasks">${[['all', 'Everyone'], ['mine', 'Only mine']].map(([k, l]) => `<button data-wscope="${k}" class="${S.weekScope === k ? 'on' : ''}" aria-pressed="${S.weekScope === k}">${l}</button>`).join('')}</div>
     <div class="wtabs" role="tablist" aria-label="Task groups">${G.map(([g, label]) => `<button class="wtab" role="tab" id="wtab-${g}" aria-controls="wpanel" aria-selected="${g === sel}" tabindex="${g === sel ? 0 : -1}" data-wtab="${g}"><div class="l">${label}</div><div class="v" style="color:${red(g) ? 'var(--red)' : 'inherit'}">${count[g]}</div></button>`).join('')}</div>
     <div class="wsel"><label for="weekSel">Show</label><select id="weekSel">${G.map(([g, label]) => `<option value="${g}" ${g === sel ? 'selected' : ''}>${label} (${count[g]})</option>`).join('')}</select></div>
     <section id="wpanel" role="tabpanel" aria-labelledby="wtab-${sel}">
       <h2 style="margin-top:0">${title} <span class="hint" style="font-weight:400">· ${count[sel]} task${count[sel] === 1 ? '' : 's'}</span></h2>
       ${pg.items.length ? pg.items.map((t) => row(t, sel)).join('') + pg.html : `<div class="empty" style="padding:24px"><p style="margin:0">${none}</p></div>`}
-    </section>`;
+    </section>
+    <h2>Team workload</h2>
+    <div class="scroll"><table class="stack"><thead><tr><th>Team member</th><th>Accounts owned</th><th>At risk</th><th>Open tasks</th><th>Overdue</th></tr></thead><tbody>
+      ${TEAM.map((m) => { const own = list().filter((a) => !churned(a) && ownerOf(a) === m), T = allTasks.filter((t) => ownerOf(t.a) === m), late = T.filter((t) => t.group === 'over' || t.group === 'esc').length, risk = own.filter(atRisk).length;
+        return `<tr><td><b>${esc(m)}</b></td><td>${own.length}</td><td style="${risk ? 'color:var(--red);font-weight:600' : ''}">${risk}</td><td>${T.length}</td><td style="${late ? 'color:var(--red);font-weight:600' : ''}">${late}</td></tr>`; }).join('')}
+    </tbody></table></div>
+    <p class="hint">Change an account's owner from its task above or on its account page.</p>`;
   return `<h1>My week</h1><div class="hint" style="margin-bottom:16px">Your touchpoints, playbook steps and confirmations for the next 7 days. Riskiest and highest-ARR accounts first.${doneCount ? ` ${doneCount} marked done.` : ''}</div>${gate(body, skCards(5) + skList(5))}`;
 }
 
@@ -599,13 +615,22 @@ function activation() {
   const liveRows = Object.entries(by).sort().reverse().map(([k, A]) => {
     const p7 = A.filter((a) => dayOf(a) >= 7), p21 = A.filter((a) => dayOf(a) >= 21);
     const label = parseDay(k + '-01').toLocaleDateString(undefined, { month: 'short', year: 'numeric' });
-    return `<tr><td><b>${esc(label)}</b></td><td>${A.length}</td><td>${p7.length ? `${pct(p7.filter(week1).length, p7.length)}% (${p7.filter(week1).length} of ${p7.length})` : 'Not yet at day 7'}</td><td>${p21.length ? `${pct(p21.filter(week3).length, p21.length)}% (${p21.filter(week3).length} of ${p21.length})` : 'Not yet at day 21'}</td><td>${(A.reduce((s, a) => s + (a.seats || 0), 0) / A.length).toFixed(1)}</td></tr>`;
+    return `<tr><td><b>${esc(label)}</b></td><td>${A.length}</td><td>${p7.length ? `${pct(p7.filter(week1).length, p7.length)}% (${p7.filter(week1).length} of ${p7.length})` : 'Not yet at day 7'}</td><td>${p21.length ? `${pct(p21.filter(week3).length, p21.length)}% (${p21.filter(week3).length} of ${p21.length})` : 'Not yet at day 21'}</td><td>${(A.reduce((s, a) => s + (a.seats || 0), 0) / A.length).toFixed(1)}</td><td>${esc(mostStuck(A) || 'Not yet')}</td></tr>`;
   }).join('');
   return `<h1>Activation trend</h1><div class="hint">By sign-up month. The guided path started in ${esc(months.find((m) => m.month === c.pathStartMonth)?.label || c.pathStartMonth)}.</div>
     <div class="tabs" style="margin-top:16px">${Object.entries(M).map(([k, m]) => `<button data-metric="${k}" class="${S.metric === k ? 'on' : ''}">${m[0]}</button>`).join('')}</div>
     <div class="box">${svg}<p class="hint" style="margin:8px 0 0">Illustrative history: ${esc(c.note)}</p></div>
+    <h2>Month by month</h2>
+    <div class="scroll"><table class="stack"><thead><tr><th>Signed up</th><th>Accounts</th><th>Week-one activation</th><th>Week-three activation</th><th>Seats / account</th><th>90-day churn</th><th>Where most accounts got stuck</th></tr></thead><tbody>
+      ${months.map((m) => { const w3 = m.week3Of ? pct(m.week3, m.week3Of) : null, ch = m.churnOf ? pct(m.churned, m.churnOf) : null, after = m.month >= c.pathStartMonth;
+        return `<tr style="${after ? 'background:var(--bluebg)' : ''}"><td><b>${esc(m.label)}</b></td><td>${m.accounts}</td><td>${pct(m.week1, m.accounts)}% <span class="hint">(${m.week1})</span></td>
+          <td>${w3 == null ? '<span class="hint">Not measured</span>' : `${w3}% <span class="hint">(${m.week3}${m.week3Partial ? ` of ${m.week3Of}, partial` : ''})</span>`}</td><td>${m.seats}</td>
+          <td>${ch == null ? `<span class="hint">${esc(m.churnStatus === 'pending' ? 'Not yet' : m.churnStatus)}</span>` : `${ch}% <span class="hint">(${m.churned}${m.churnStatus === 'partial' ? ', partial' : ''})</span>`}</td>
+          <td>${esc(MS_NAMES[m.stuckAt] || '—')}</td></tr>`; }).join('')}
+    </tbody></table></div>
+    <p class="hint">Illustrative history. Shaded rows signed up after the guided path started.</p>
     <h2>Your accounts, live</h2>
-    ${gate(S.rows.size ? `<div class="scroll"><table class="stack"><thead><tr><th>Sign-up month</th><th>Accounts</th><th>Week-one activation</th><th>Week-three activation</th><th>Seats / account</th></tr></thead><tbody>${liveRows}</tbody></table></div>
+    ${gate(S.rows.size ? `<div class="scroll"><table class="stack"><thead><tr><th>Sign-up month</th><th>Accounts</th><th>Week-one activation</th><th>Week-three activation</th><th>Seats / account</th><th>Where most got stuck</th></tr></thead><tbody>${liveRows}</tbody></table></div>
     <p class="hint">Computed from the accounts in your database. An account counts once it has reached the day in question.</p>` : `<div class="empty"><p><b>No accounts yet.</b> Add one to see your own activation figures here.</p><button class="pri" data-go="tracker">Get started</button></div>`, skTable(2, 5))}`;
 }
 
@@ -769,6 +794,7 @@ document.addEventListener('click', async (e) => {
   if (t.closest('[data-cancel]')) { S.form = null; S.formErr = ''; render(true); return; }
   const sb = t.closest('[data-sort]'); if (sb) { const k = sb.dataset.sort; S.sort = S.sort.key === k ? { key: k, dir: S.sort.dir === 'asc' ? 'desc' : 'asc' } : { key: k, dir: SORT_FIRST[k] }; S.page.tracker = 1; try { localStorage.setItem('re-sort', JSON.stringify(S.sort)); } catch {} render(true); return; }
   if (t.closest('[data-unchurn]')) { const a = S.rows.get(route().id); if (a) save(a, { churnedOn: null }); return; }
+  const ws = t.closest('[data-wscope]'); if (ws) { S.weekScope = ws.dataset.wscope; S.page.week = 1; S.weekTab = null; render(true); return; }
   const wt = t.closest('[data-wtab]'); if (wt) { setWeekTab(wt.dataset.wtab, true); return; }
   const pgb = t.closest('[data-page]'); if (pgb) { const [k, n] = pgb.dataset.page.split('|'); S.page[k] = Number(n); render(true); if (k === 'tracker') scrollTo(0, 0); return; }
   const m = t.closest('[data-metric]'); if (m) { S.metric = m.dataset.metric; render(true); return; }
@@ -800,6 +826,7 @@ document.addEventListener('keydown', (e) => { const go = e.target.closest?.('[da
 document.addEventListener('change', (e) => {
   if (e.target.id === 'switch') location.hash = 'account-' + e.target.value;
   if (e.target.dataset?.plan) { const a = S.rows.get(route().id); if (a) save(a, { ahaPlan: { [e.target.dataset.plan]: e.target.checked } }); return; }
+  if (e.target.dataset?.own) { const a = S.rows.get(e.target.dataset.own); if (a && TEAM.includes(e.target.value)) save(a, { owner: e.target.value }); return; }
   if (e.target.id === 'weekSel') { setWeekTab(e.target.value); return; }
   if (e.target.id === 'hypReal') { S.hypReal = e.target.checked; S.clearFields = true; render(true); }
 });
@@ -890,7 +917,7 @@ async function seed() {
     if (!s.exists) throw new Error('none');
     const today = todayStr();
     for (const x of s.data().accounts) {
-      const { day, owner, churnAfter, ...rest } = x;
+      const { day, churnAfter, ...rest } = x;
       if (S.rows.has(x.id)) continue; // already loaded on an earlier try
       const signedUpOn = addDays(today, -day);
       await timed(S.col.doc(x.id).set({ ...rest, signedUpOn, churnedOn: churnAfter != null ? addDays(signedUpOn, churnAfter) : null, user_id: S.uid, followUpDay: null, doneTasks: {},
