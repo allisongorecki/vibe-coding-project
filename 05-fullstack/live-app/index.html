@@ -674,7 +674,7 @@ function analytics() {
     const ind = [
       ['Reached the aha action in week one', pc(rate(aha7.length, p7.length)), `${aha7.length} of ${p7.length} accounts past day 7`, 'Before: 22%', rate(aha7.length, p7.length) == null ? null : rate(aha7.length, p7.length) > 22],
       ['Median days to the aha action', ahaDays.length ? `${median(ahaDays)} days` : '—', `${ahaDays.length} accounts have reached it`, 'Target: by day 7', ahaDays.length ? median(ahaDays) <= 7 : null],
-      ['Seats active per account after day 21', seats21 == null ? '—' : seats21.toFixed(1), `${p21.length} accounts past day 21`, 'Before: 1.4 · Goal: 2 or more', seats21 == null ? null : seats21 >= 2],
+      ['Seats active per account after day 21', seats21 == null ? '—' : seats21.toFixed(1), `${p21.length} accounts past day 21`, 'Before: 1.4 · Goal: 3 or more', seats21 == null ? null : seats21 >= 3],
       ['Accounts where only the buyer is active', pc(rate(buyer.length, p8.length)), `${buyer.length} of ${p8.length} live accounts past day 8`, 'Lower is better', null],
     ];
 

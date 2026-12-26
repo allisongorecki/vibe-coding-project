@@ -79,7 +79,7 @@ Sixteen requirements, ten of them Must. The prototype shows how each one should 
 | 11 | Loading, empty and error states | Must | Skeleton rows while loading. "No data yet." when there are no accounts. "Loading error. Refresh dashboard." with a refresh button when the fetch fails. |
 | 12 | Missing fields say where the data comes from | Should | A missing field shows "—", its source (CRM, billing or product) and a retry. A missing stage sets the flag to No data. A missing next touchpoint shows "None scheduled" and a way to schedule one. |
 | 13 | My week task list | Should | Groups tasks into overdue, due tomorrow, later this week and milestones to confirm. Everyone / Only mine switch, Mark done with undo, owner reassignment, and a link that opens that account's page. |
-| 14 | Activation trend by sign-up month | Should | Week-one and week-three activation, seats per account and 90-day churn per month, with goal lines at 80% and 2 seats. Partial months marked. |
+| 14 | Activation trend by sign-up month | Should | Week-one and week-three activation, seats per account and 90-day churn per month, with goal lines at 80% and 3 seats. Partial months marked. |
 | 15 | Team workload | Could | Per owner: accounts owned, at-risk accounts, open tasks and overdue tasks. Updates when work is reassigned or done. |
 | 16 | Churn curve from real churn dates | Could | Share of new accounts still active from day 0 to 90, and losses per week, computed from actual churn dates. |
 
