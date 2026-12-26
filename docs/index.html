@@ -149,6 +149,10 @@ label{font-size:12px;font-weight:600;color:var(--sub)}
 .wsel{display:none;margin-bottom:16px}
 @media(max-width:760px){header{padding:0 16px}nav{order:3;flex-basis:100%;margin:0 -16px;padding:0 6px;border-top:1px solid var(--line)}header b{padding:10px 0}}
 @media(max-width:760px){.wtabs{display:none}.wsel{display:block}}
+.churn-top{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:12px;margin-top:16px}
+@media(max-width:760px){.churn-top{grid-template-columns:minmax(0,1fr)}}
+.when-row{display:grid;grid-template-columns:110px minmax(0,1fr) 64px;gap:12px;align-items:center;padding:7px 0}
+.when-bar{height:14px;border-radius:3px;background:var(--soft)}.when-bar i{display:block;height:100%;border-radius:3px;background:var(--sub)}
 .pager{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;justify-content:flex-end;padding:12px 0}
 .empty h2{font-size:20px}.empty .pri{min-height:44px;padding:10px 20px}
 .tabs{display:flex;gap:4px;flex-wrap:wrap;margin-bottom:12px}.tabs button.on{background:var(--blue);color:light-dark(#fff,#1d2125)}
@@ -671,15 +675,23 @@ function churn() {
   const ticks = active ? [60, 70, 80, 90, 100] : [0, 10, 20, 30, 40];
   const svg = `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${active ? 'Share of new accounts still active over 90 days' : 'Share of new accounts lost over 90 days'}">
     ${ticks.map((t) => `<line x1="52" x2="${W - 20}" y1="${y(t)}" y2="${y(t)}" stroke="var(--line)"/><text x="46" y="${y(t) + 4}" text-anchor="end">${t}%</text>`).join('')}
-    ${[21].map((d) => `<line x1="${x(d)}" x2="${x(d)}" y1="16" y2="${H - 30}" stroke="var(--grn)" stroke-dasharray="4 4"/><text x="${x(d) + 6}" y="28" style="fill:var(--grn)">Day 21: activation check</text>`).join('')}
+    ${[21].map((d) => `<line x1="${x(d)}" x2="${x(d)}" y1="16" y2="${H - 30}" stroke="var(--grn)" stroke-dasharray="4 4"/><text x="${x(d) + 6}" y="${active ? H - 40 : 28}" style="fill:var(--grn)">Day 21: activation check</text>`).join('')}
     <polyline fill="none" stroke="var(--red)" stroke-width="2.5" points="${pts.map((p) => p.join(',')).join(' ')}"/>
     <circle cx="${pts[pts.length - 1][0]}" cy="${pts[pts.length - 1][1]}" r="4" fill="var(--red)"/>
     <text x="${pts[pts.length - 1][0] - 6}" y="${pts[pts.length - 1][1] + (active ? 20 : -10)}" text-anchor="end" style="fill:var(--ink);font-weight:600">${val(cum[cum.length - 1])}% at day 90</text>
     ${[0, 30, 60, 90].map((d) => `<text x="${x(d)}" y="${H - 8}" text-anchor="middle">${d ? 'Day ' + d : 'Sign-up'}</text>`).join('')}</svg>`;
   const L = list(), churned = L.filter((a) => a.churnedOn).length;
-  return `<h1>Churn curve</h1><div class="hint">${esc(c.total90Pct)}% of new accounts are gone by day 90, and most leave in the last month.</div>
-    <div class="cards" style="margin-top:16px"><div class="card"><div class="l">Gone by day 90</div><div class="v" style="color:var(--red)">${esc(c.total90Pct)}%</div><div class="hint">of new accounts</div></div>
-    ${(c.byMonthPct || []).map((b) => `<div class="card"><div class="l">Lost in days ${esc(b.days)}</div><div class="v">${esc(b.pct)}%</div><div class="hint">${Math.round((b.pct / c.total90Pct) * 100)}% of all churn</div></div>`).join('')}</div>
+  const months = c.byMonthPct || [], top = Math.max(0, ...months.map((b) => b.pct)), worst = months.find((b) => b.pct === top);
+  const inTen = Math.round(c.total90Pct / 10);
+  return `<h1>Churn curve</h1><div class="hint">How many new accounts leave in their first 90 days, and when. Every percentage on this page is a share of all new accounts.</div>
+    <div class="churn-top">
+      <div class="card"><div class="l">Leave within 90 days</div><div class="v" style="color:var(--red);font-size:44px">${esc(c.total90Pct)}%</div><div class="hint">of all new accounts: about ${inTen} in every 10</div></div>
+      <div class="card"><div class="l">When they leave</div>
+        ${months.map((b) => { const w = b === worst; return `<div class="when-row"><div style="${w ? 'font-weight:600' : ''}">Days ${esc(b.days)}</div>
+          <div class="when-bar"><i style="width:${top ? (b.pct / top) * 100 : 0}%;${w ? 'background:var(--red)' : ''}"></i></div>
+          <div style="text-align:right;font-weight:${w ? 700 : 600};${w ? 'color:var(--red)' : ''}">${esc(b.pct)}%</div></div>`; }).join('')}
+        ${worst ? `<div class="hint" style="margin-top:6px">Most leave in days ${esc(worst.days)}, after the day-21 activation check.</div>` : ''}</div>
+    </div>
     <div class="box" style="margin-top:16px"><div class="tabs">${[['active', 'Still active'], ['lost', 'Lost so far']].map(([k, l]) => `<button data-churn="${k}" class="${S.churnMode === k ? 'on' : ''}">${l}</button>`).join('')}</div>
     ${svg}<p class="hint" style="margin:8px 0 0">${esc(c.note)}</p></div>
     <div class="cols">${quotes.map((q) => `<blockquote>“${esc(q.text)}”<div class="hint" style="font-style:normal">${esc(q.who)}, churned day ${esc(q.churnDay)}</div></blockquote>`).join('')}</div>
