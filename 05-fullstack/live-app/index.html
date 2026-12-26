@@ -576,12 +576,12 @@ function myWeek() {
 function activation() {
   const c = S.ref.cohorts;
   if (!c) return refGate('cohorts', 'Activation trend', `<div class="tabs">${skLine('160px', 36)} ${skLine('170px', 36)}</div>${skBlock(260)}`);
-  const M = { w1: ['Week-one activation', (m) => pct(m.week1, m.accounts), 22, null, '%'], w3: ['Week-three activation', (m) => m.week3Of ? pct(m.week3, m.week3Of) : null, null, 80, '%'], seats: ['Seats active per account', (m) => m.seats, 1.4, 2, ''] };
+  const M = { w1: ['Week-one activation', (m) => pct(m.week1, m.accounts), 22, null, '%'], w3: ['Week-three activation', (m) => m.week3Of ? pct(m.week3, m.week3Of) : null, null, 80, '%'], seats: ['Seats active per account', (m) => m.seats, 1.4, 3, ''] };
   const [title, val, base, goal, unit] = M[S.metric];
-  const months = c.months, vals = months.map(val), hi = unit === '%' ? 100 : 2.5, lo = unit === '%' ? 0 : 0;
+  const months = c.months, vals = months.map(val), hi = unit === '%' ? 100 : 3.5, lo = unit === '%' ? 0 : 0;
   const W = 760, H = 260, x = (i) => 70 + i * ((W - 100) / Math.max(1, months.length - 1)), y = (v) => H - 30 - ((v - lo) / (hi - lo)) * (H - 50);
   const pts = vals.map((v, i) => v == null ? null : [x(i), y(v), v]).filter(Boolean);
-  const ticks = unit === '%' ? [0, 20, 40, 60, 80, 100] : [0, 0.5, 1, 1.5, 2, 2.5];
+  const ticks = unit === '%' ? [0, 20, 40, 60, 80, 100] : [0, 0.5, 1, 1.5, 2, 2.5, 3, 3.5];
   const fmt = (v) => unit === '%' ? v + '%' : String(v);
   const svg = `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(title)} by sign-up month">
     ${ticks.map((t) => `<line x1="60" x2="${W - 20}" y1="${y(t)}" y2="${y(t)}" stroke="var(--line)"/><text x="52" y="${y(t) + 4}" text-anchor="end">${fmt(t)}</text>`).join('')}
