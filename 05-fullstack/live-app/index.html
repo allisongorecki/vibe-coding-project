@@ -30,7 +30,7 @@ input,select,textarea{font-size:16px;border:2px solid var(--line);border-radius:
 header{border-bottom:1px solid var(--line);padding:0 24px;display:flex;flex-wrap:wrap;gap:4px 24px;align-items:center;justify-content:space-between}
 header b{font-size:16px;padding:12px 0}
 nav{display:flex;gap:4px;overflow-x:auto;flex:1}
-nav a{padding:14px 10px;color:var(--sub);text-decoration:none;font-weight:500;white-space:nowrap;border-bottom:3px solid transparent}
+nav a{flex:none;padding:14px 10px;color:var(--sub);text-decoration:none;font-weight:500;white-space:nowrap;border-bottom:3px solid transparent}
 nav a.on{color:var(--blue);border-color:var(--blue)}
 main{max-width:1240px;margin:0 auto;padding:24px 16px 48px}
 h1{font-size:32px;line-height:1.1;margin:0 0 6px}h2{font-size:20px;margin:28px 0 10px}h3{font-size:15px;margin:0 0 10px}
@@ -88,6 +88,13 @@ label{font-size:12px;font-weight:600;color:var(--sub)}
 .sortb{background:none;padding:0;min-height:0;font:inherit;font-weight:600;color:inherit;display:inline-flex;gap:4px;align-items:center}.sortb:hover{color:var(--blue)}
 .delta{font-size:13px;font-weight:600;margin-top:2px}.up{color:var(--grn)}.down{color:var(--red)}.flat{color:var(--sub)}
 .legend{display:flex;gap:16px;flex-wrap:wrap;font-size:13px;color:var(--sub)}.legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;vertical-align:-1px}
+.wtabs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;margin-bottom:20px}
+.wtab{display:block;text-align:left;background:var(--bg);border:1px solid var(--line);border-radius:3px;padding:14px 16px;min-height:0;font-weight:400;cursor:pointer}
+.wtab:hover{border-color:var(--blue)}.wtab .l{font-weight:600;margin-bottom:4px}.wtab .v{font-size:32px;font-weight:700;line-height:1.1}
+.wtab[aria-selected=true]{border:2px solid var(--blue);background:var(--bluebg);padding:13px 15px}
+.wsel{display:none;margin-bottom:16px}
+@media(max-width:760px){header{padding:0 16px}nav{order:3;flex-basis:100%;margin:0 -16px;padding:0 6px;border-top:1px solid var(--line)}header b{padding:10px 0}}
+@media(max-width:760px){.wtabs{display:none}.wsel{display:block}}
 .pager{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;justify-content:flex-end;padding:12px 0}
 .empty h2{font-size:20px}.empty .pri{min-height:44px;padding:10px 20px}
 .tabs{display:flex;gap:4px;flex-wrap:wrap;margin-bottom:12px}.tabs button.on{background:var(--blue);color:light-dark(#fff,#1d2125)}
@@ -108,7 +115,7 @@ const netMsg = (e) => e?.code === 'timeout' ? "The server didn't answer in time.
   : e?.code === 'invalid_argument' ? 'You need Contributor access to save here. Ask the owner to change your access.'
   : 'Check your connection, then retry.';
 const TAB = Math.random().toString(36).slice(2, 10); // this browser tab, for last-write-wins stamps
-const S = { hypReal: false, bootErr: false, actionErr: null, seeding: false, authPw: '', sort: { key: 'day', dir: 'desc' }, refErr: {}, loadErr: null, slow: false, timer: 0, profileErr: false, saveErr: null, lastSave: null, formErr: '', remoteNote: '', page: { tracker: 1, tp: 1, cm: 1 }, authed: false, profile: undefined, authMode: 'signin', authMsg: null, authBusy: false, fails: 0, lockUntil: 0, stop: null, db: null, uid: null, col: null, rows: new Map(), ref: {}, confirmed: false, signedOut: '', form: null, busy: new Set(), clearArm: false, metric: 'w1', churnMode: 'active', pending: false };
+const S = { weekTab: null, hypReal: false, bootErr: false, actionErr: null, seeding: false, authPw: '', sort: { key: 'day', dir: 'desc' }, refErr: {}, loadErr: null, slow: false, timer: 0, profileErr: false, saveErr: null, lastSave: null, formErr: '', remoteNote: '', page: { tracker: 1, tp: 1, cm: 1 }, authed: false, profile: undefined, authMode: 'signin', authMsg: null, authBusy: false, fails: 0, lockUntil: 0, stop: null, db: null, uid: null, col: null, rows: new Map(), ref: {}, confirmed: false, signedOut: '', form: null, busy: new Set(), clearArm: false, metric: 'w1', churnMode: 'active', pending: false };
 
 // ---- Dates: day N of onboarding, from the local calendar date ----
 const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -316,11 +323,11 @@ const emptyBox = () => S.form === 'new' ? newAccountForm() : `<div class="empty"
   <p class="hint" style="margin:12px 0 0">or <button class="lnk" data-do="seed" ${S.seeding ? 'disabled' : ''}>${S.seeding ? 'loading sample accounts…' : 'load 7 sample accounts'}</button> to explore first</p></div>`;
 
 // Pagination
-const PER = { tracker: 10, tp: 5, cm: 5 };
+const PER = { tracker: 10, tp: 5, cm: 5, week: 10 };
 function paginate(key, items) {
   const per = PER[key], pages = Math.max(1, Math.ceil(items.length / per)), p = Math.min(Math.max(1, S.page[key] || 1), pages);
   S.page[key] = p;
-  const html = items.length ? `<nav class="pager" aria-label="Pages"><span class="hint">${(p - 1) * per + 1}–${Math.min(p * per, items.length)} of ${items.length}</span>
+  const html = pages > 1 ? `<nav class="pager" aria-label="Pages"><span class="hint">${(p - 1) * per + 1}–${Math.min(p * per, items.length)} of ${items.length}</span>
     <button data-page="${key}|${p - 1}" ${p <= 1 ? 'disabled' : ''}>‹ Previous</button><span class="hint">Page ${p} of ${pages}</span>
     <button data-page="${key}|${p + 1}" ${p >= pages ? 'disabled' : ''}>Next ›</button></nav>` : '';
   return { items: items.slice((p - 1) * per, p * per), html };
@@ -534,17 +541,35 @@ function account(r) {
 // ---- My week ----
 function myWeek() {
   const tasks = list().flatMap(tasksFor).sort((x, y) => priority(y) - priority(x));
-  const G = [['esc', 'Escalated: no touchpoint 48 hours after a flag', 'Nothing escalated.'], ['over', 'Overdue', 'Nothing overdue.'], ['tom', 'Due today or tomorrow', 'Nothing due tomorrow.'], ['later', 'Later this week', 'Nothing else this week.'], ['conf', 'Milestones to confirm', 'Nothing to confirm.']];
-  const doneCount = list().reduce((s, a) => s + Object.keys(a.doneTasks || {}).length, 0);
-  const body = !S.rows.size ? emptyBox() : !tasks.length ? `<div class="empty"><h2 style="margin:0 0 6px">You're all caught up</h2><p class="hint">No touchpoints are due in the next 7 days and nothing is waiting to be confirmed.</p><button class="pri" data-go="tracker">Review your accounts</button></div>` : `<div class="cards" style="margin-bottom:8px">${G.map(([g, label]) => { const n = tasks.filter((t) => t.group === g).length; return `<div class="card"><div class="l">${label.split(':')[0]}</div><div class="v" style="color:${(g === 'over' || g === 'esc') && n ? 'var(--red)' : 'inherit'}">${n}</div></div>`; }).join('')}</div>
-    ${G.map(([g, label, none]) => { const T = tasks.filter((t) => t.group === g); return `<h2>${label}</h2>${T.length ? T.map((t) => `<div class="task">
+  const G = [['esc', 'Escalated', 'Escalated: no touchpoint 48 hours after a flag', 'Nothing escalated. Every flag has a touchpoint within 48 hours.'],
+    ['over', 'Overdue', 'Overdue', 'Nothing overdue.'],
+    ['tom', 'Due today or tomorrow', 'Due today or tomorrow', 'Nothing due today or tomorrow.'],
+    ['later', 'Later this week', 'Later this week', 'Nothing else due this week.'],
+    ['conf', 'Milestones to confirm', 'Milestones to confirm', 'Nothing waiting to be confirmed.']];
+  const count = Object.fromEntries(G.map(([g]) => [g, tasks.filter((t) => t.group === g).length]));
+  // the selected group: your last choice, or the first group that has tasks
+  if (!G.some(([g]) => g === S.weekTab)) S.weekTab = (G.find(([g]) => count[g]) || G[0])[0];
+  const [sel, , title, none] = G.find(([g]) => g === S.weekTab);
+  const red = (g) => (g === 'over' || g === 'esc') && count[g];
+  const doneCount = list().reduce((n, a) => n + Object.keys(a.doneTasks || {}).length, 0);
+
+  const row = (t, g) => `<div class="task">
       <div><span class="type">${esc(t.type)}</span>${t.play ? ' <span class="type" style="background:var(--bluebg);color:var(--blue)">Playbook</span>' : ''} <a href="#account-${esc(t.a.id)}"><b>${esc(t.a.name)}</b></a> ${flagHtml(t.a)} <span class="hint">${money(t.a.arr)} ARR</span><div>${esc(t.task)}</div><div class="hint ${g === 'over' || g === 'esc' ? 'late' : ''}">${esc(t.when)}</div>
         ${S.form === `qc:${t.a.id}:${t.m}` ? `<form class="form" data-act="qconfirm" data-id="${esc(t.a.id)}" data-m="${esc(t.m)}" style="margin-top:8px">
           <label class="chk"><input id="qcAgree" type="checkbox"> The customer agrees this milestone was reached on day ${esc(t.det.day)}</label>${fe()}
           <div><button class="pri" ${S.busy.has(t.a.id) ? 'disabled' : ''}>Confirm</button> <button type="button" class="lnk" data-cancel>Cancel</button></div></form>` : ''}</div>
       <div>${g === 'conf' ? (S.form === `qc:${t.a.id}:${t.m}` ? '' : `<button class="pri" data-open="qc:${esc(t.a.id)}:${esc(t.m)}">Confirm</button>`)
-        : g === 'esc' ? `<a href="#account-${esc(t.a.id)}">Log a touchpoint</a>` : `<button data-done="${esc(t.a.id)}|${esc(t.id)}">Mark done</button>`}</div></div>`).join('') : `<p class="hint">${none}</p>`}`; }).join('')}`;
-  return `<h1>My week</h1><div class="hint" style="margin-bottom:12px">Your touchpoints, playbook steps and confirmations for the next 7 days. Riskiest and highest-ARR accounts first.${doneCount ? ` ${doneCount} marked done.` : ''}</div>${gate(body, skCards(4) + skList(5))}`;
+        : g === 'esc' ? `<a href="#account-${esc(t.a.id)}">Log a touchpoint</a>` : `<button data-done="${esc(t.a.id)}|${esc(t.id)}">Mark done</button>`}</div></div>`;
+
+  const pg = paginate('week', tasks.filter((t) => t.group === sel));
+  const body = !S.rows.size ? emptyBox() : !tasks.length ? `<div class="empty"><h2 style="margin:0 0 6px">You're all caught up</h2><p class="hint">No touchpoints are due in the next 7 days and nothing is waiting to be confirmed.</p><button class="pri" data-go="tracker">Review your accounts</button></div>` : `
+    <div class="wtabs" role="tablist" aria-label="Task groups">${G.map(([g, label]) => `<button class="wtab" role="tab" id="wtab-${g}" aria-controls="wpanel" aria-selected="${g === sel}" tabindex="${g === sel ? 0 : -1}" data-wtab="${g}"><div class="l">${label}</div><div class="v" style="color:${red(g) ? 'var(--red)' : 'inherit'}">${count[g]}</div></button>`).join('')}</div>
+    <div class="wsel"><label for="weekSel">Show</label><select id="weekSel">${G.map(([g, label]) => `<option value="${g}" ${g === sel ? 'selected' : ''}>${label} (${count[g]})</option>`).join('')}</select></div>
+    <section id="wpanel" role="tabpanel" aria-labelledby="wtab-${sel}">
+      <h2 style="margin-top:0">${title} <span class="hint" style="font-weight:400">· ${count[sel]} task${count[sel] === 1 ? '' : 's'}</span></h2>
+      ${pg.items.length ? pg.items.map((t) => row(t, sel)).join('') + pg.html : `<div class="empty" style="padding:24px"><p style="margin:0">${none}</p></div>`}
+    </section>`;
+  return `<h1>My week</h1><div class="hint" style="margin-bottom:16px">Your touchpoints, playbook steps and confirmations for the next 7 days. Riskiest and highest-ARR accounts first.${doneCount ? ` ${doneCount} marked done.` : ''}</div>${gate(body, skCards(5) + skList(5))}`;
 }
 
 // ---- Activation trend ----
@@ -732,6 +757,7 @@ document.addEventListener('click', async (e) => {
   if (t.closest('[data-cancel]')) { S.form = null; S.formErr = ''; render(true); return; }
   const sb = t.closest('[data-sort]'); if (sb) { const k = sb.dataset.sort; S.sort = S.sort.key === k ? { key: k, dir: S.sort.dir === 'asc' ? 'desc' : 'asc' } : { key: k, dir: SORT_FIRST[k] }; S.page.tracker = 1; try { localStorage.setItem('re-sort', JSON.stringify(S.sort)); } catch {} render(true); return; }
   if (t.closest('[data-unchurn]')) { const a = S.rows.get(route().id); if (a) save(a, { churnedOn: null }); return; }
+  const wt = t.closest('[data-wtab]'); if (wt) { setWeekTab(wt.dataset.wtab, true); return; }
   const pgb = t.closest('[data-page]'); if (pgb) { const [k, n] = pgb.dataset.page.split('|'); S.page[k] = Number(n); render(true); if (k === 'tracker') scrollTo(0, 0); return; }
   const m = t.closest('[data-metric]'); if (m) { S.metric = m.dataset.metric; render(true); return; }
   const ch = t.closest('[data-churn]'); if (ch) { S.churnMode = ch.dataset.churn; render(true); return; }
@@ -747,10 +773,22 @@ document.addEventListener('click', async (e) => {
   if (act === 'demo-reset' && window.RE_DEMO) { S.profileRef.delete().then(() => { S.profile = null; S.authMode = 'signup'; S.authMsg = ['ok', 'Account removed from this browser. Create a new one.']; S.authPw = ''; render(true); }); }
   if (act === 'clear') clearAll();
 });
+function setWeekTab(g, focus) {
+  S.weekTab = g; S.page.week = 1; S.form = null; S.clearFields = true; render(true);
+  if (focus) $('wtab-' + g)?.focus();
+}
+// arrow keys move between the My week tabs
+document.addEventListener('keydown', (e) => {
+  const tab = e.target.closest?.('[data-wtab]'); if (!tab || !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
+  const all = [...document.querySelectorAll('[data-wtab]')], i = all.indexOf(tab);
+  const j = e.key === 'Home' ? 0 : e.key === 'End' ? all.length - 1 : (i + (e.key === 'ArrowRight' ? 1 : -1) + all.length) % all.length;
+  e.preventDefault(); setWeekTab(all[j].dataset.wtab, true);
+});
 document.addEventListener('keydown', (e) => { const go = e.target.closest?.('[data-go]'); if (go && e.key === 'Enter') location.hash = go.dataset.go; });
 document.addEventListener('change', (e) => {
   if (e.target.id === 'switch') location.hash = 'account-' + e.target.value;
   if (e.target.dataset?.plan) { const a = S.rows.get(route().id); if (a) save(a, { ahaPlan: { [e.target.dataset.plan]: e.target.checked } }); return; }
+  if (e.target.id === 'weekSel') { setWeekTab(e.target.value); return; }
   if (e.target.id === 'hypReal') { S.hypReal = e.target.checked; S.clearFields = true; render(true); }
 });
 
