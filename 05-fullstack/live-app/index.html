@@ -98,6 +98,7 @@ th[aria-sort]{padding:0}th[aria-sort] .sortb{display:flex;width:100%;min-height:
 @media(max-width:760px){header{padding:0 16px}nav{order:3;flex-basis:100%;margin:0 -16px;padding:0 6px;border-top:1px solid var(--line)}header b{padding:10px 0}}
 @media(max-width:760px){.wtabs{display:none}.wsel{display:block}}
 .range{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:end;justify-content:space-between;margin:16px 0 0;padding:12px 16px;background:var(--soft);border-radius:3px}.range-dates{display:flex;gap:12px;flex-wrap:wrap}.range-dates input{width:auto}.range label{display:block;font-size:12px;font-weight:600;color:var(--sub);margin-bottom:4px}
+.fu-card{display:block;width:100%;text-align:left;background:var(--bg);border:1px solid var(--line);font-weight:400;cursor:pointer;padding:14px 16px}.fu-card:hover{border-color:var(--blue)}.fu-card.on{border:2px solid var(--blue);background:var(--bluebg);padding:13px 15px}.fu-more{margin-top:8px;font-size:13px;font-weight:600;color:var(--blue)}
 .churn-top{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:12px;margin-top:16px}
 @media(max-width:760px){.churn-top{grid-template-columns:minmax(0,1fr)}}
 .when-row{display:grid;grid-template-columns:110px minmax(0,1fr) 64px;gap:12px;align-items:center;padding:7px 0}
@@ -789,13 +790,21 @@ function analytics() {
       <h2>Follow-up speed</h2><p class="hint" style="margin-top:-4px">How fast the team acts on a "no aha yet" flag (day 7). The playbook target is a touchpoint within 48 hours.</p>
       ${(() => {
         const F = L.filter((a) => dayOf(a) >= 9 && !week1(a) && !(churned(a) && churnDay(a) < 7));
-        const fu = F.map((a) => firstFollowUp(a, 7)), got = fu.filter((x) => x != null), in48 = got.filter((x) => x <= 2).length;
-        const escNow = L.filter(escalated).length;
-        const c = [['Followed up within 48 hours', pc(rate(in48, F.length)), `${in48} of ${F.length} flagged accounts`, rate(in48, F.length) == null ? null : rate(in48, F.length) >= 80],
-          ['Median days from flag to touchpoint', got.length ? `${median(got)} days` : '—', `${got.length} accounts followed up`, got.length ? median(got) <= 2 : null],
-          ['Flags never followed up', String(F.length - got.length), 'No touchpoint after the flag', F.length - got.length === 0],
-          ['Escalated right now', String(escNow), 'Flagged 48+ hours, no touchpoint', escNow === 0]];
-        return `<div class="cards">${c.map(([l, v, sub, good]) => `<div class="card"><div class="l">${l}</div><div class="v" style="color:${good === true ? 'var(--grn)' : good === false ? 'var(--red)' : 'inherit'}">${v}</div><div class="hint">${sub}</div></div>`).join('')}</div>`;
+        const fuOf = (a) => firstFollowUp(a, 7), got = F.filter((a) => fuOf(a) != null), in48 = got.filter((a) => fuOf(a) <= 2), never = F.filter((a) => fuOf(a) == null);
+        const escNow = L.filter(escalated), med = median(got.map(fuOf));
+        const c = [['in48', 'Followed up within 48 hours', pc(rate(in48.length, F.length)), `${in48.length} of ${F.length} flagged accounts`, rate(in48.length, F.length) == null ? null : rate(in48.length, F.length) >= 80, in48, 'Flagged accounts followed up within 48 hours'],
+          ['speed', 'Median days from flag to touchpoint', got.length ? `${med} days` : '—', `${got.length} accounts followed up`, got.length ? med <= 2 : null, got, 'Followed-up accounts, slowest first'],
+          ['never', 'Flags never followed up', String(never.length), 'No touchpoint after the flag', never.length === 0, never, 'Flagged accounts with no touchpoint after the flag'],
+          ['esc', 'Escalated right now', String(escNow.length), 'Flagged 48+ hours, no touchpoint', escNow.length === 0, escNow, 'Escalated accounts: flagged 48+ hours with no touchpoint']];
+        const open = c.find((x) => x[0] === S.fuOpen);
+        const rows = open ? [...open[5]].sort((x, y) => (fuOf(y) ?? 1e9) - (fuOf(x) ?? 1e9) || (y.arr || 0) - (x.arr || 0)) : [];
+        const flagDay = (a) => open && open[0] === 'esc' ? (FLAG_START[flagOf(a)] ?? 7) : 7;
+        const fuText = (a) => { const f = fuOf(a); return f == null ? `<span style="color:var(--red);font-weight:600">None yet · ${dayOf(a) - flagDay(a)} days since the flag</span>` : `${f === 0 ? 'Same day' : f + ' day' + (f === 1 ? '' : 's')}${f <= 2 ? '' : ' <span class="hint">(over 48 hours)</span>'}`; };
+        const list = open ? `<div class="box fu-list" id="fuList" style="margin-top:12px"><div style="display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap"><h3 style="margin:0">${esc(open[6])} <span class="hint" style="font-weight:400">· ${rows.length}</span></h3><button class="lnk" data-fu="${open[0]}">Close</button></div>
+          ${rows.length ? `<div class="scroll"><table class="stack" style="margin-top:8px"><thead><tr><th>Account</th><th>Owner</th><th>Flag</th><th>Day</th><th>Time to first touchpoint</th><th>ARR</th></tr></thead><tbody>
+          ${rows.map((a) => `<tr><td><a href="#account-${esc(a.id)}"><b>${esc(a.name)}</b></a><div class="hint">${esc(a.id)}</div></td><td>${esc(ownerOf(a))}</td><td>${flagHtml(a)}</td><td>${dayOf(a)}</td><td>${fuText(a)}</td><td>${money(a.arr)}</td></tr>`).join('')}
+          </tbody></table></div>` : '<p class="hint" style="margin:8px 0 0">No accounts here. That\'s good news.</p>'}</div>` : '';
+        return `<div class="cards">${c.map(([k, l, v, sub, good]) => `<button class="card fu-card ${S.fuOpen === k ? 'on' : ''}" data-fu="${k}" aria-expanded="${S.fuOpen === k}" aria-controls="fuList"><div class="l">${l}</div><div class="v" style="color:${good === true ? 'var(--grn)' : good === false ? 'var(--red)' : 'inherit'}">${v}</div><div class="hint">${sub}</div><div class="fu-more">${S.fuOpen === k ? 'Hide accounts ▲' : 'See accounts ▼'}</div></button>`).join('')}</div>${list}`;
       })()}
 
       <h2>How many customers reach each milestone</h2><p class="hint" style="margin-top:-4px">Each bar is the share of accounts that reached the milestone on time, out of those old enough for it. Higher is better.${worst && worst.drop > 0 ? ` The biggest fall is from <b>${esc(fun[fun.indexOf(worst.f) - 1].title)}</b> to <b>${esc(worst.f.title)}</b>: ${Math.round(worst.drop)} points fewer.` : ''}</p>
@@ -837,6 +846,7 @@ document.addEventListener('click', async (e) => {
   const pgb = t.closest('[data-page]'); if (pgb) { const [k, n] = pgb.dataset.page.split('|'); S.page[k] = Number(n); render(true); if (k === 'tracker') scrollTo(0, 0); return; }
   const m = t.closest('[data-metric]'); if (m) { S.metric = m.dataset.metric; render(true); return; }
   const ch = t.closest('[data-churn]'); if (ch) { S.churnMode = ch.dataset.churn; render(true); return; }
+  const fu = t.closest('[data-fu]'); if (fu) { S.fuOpen = S.fuOpen === fu.dataset.fu ? null : fu.dataset.fu; render(true); return; }
   const cr = t.closest('[data-crange]'); if (cr) { const k = cr.dataset.crange, today = todayStr();
     S.churnPreset = k; S.churnTo = k === 'all' ? null : today;
     S.churnFrom = k === 'all' ? null : k === 'year' ? today.slice(0, 4) + '-01-01' : addDays(today, -Number(k));
