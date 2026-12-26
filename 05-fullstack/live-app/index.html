@@ -97,10 +97,11 @@ th[aria-sort]{padding:0}th[aria-sort] .sortb{display:flex;width:100%;min-height:
 .wsel{display:none;margin-bottom:16px}
 @media(max-width:760px){header{padding:0 16px}nav{order:3;flex-basis:100%;margin:0 -16px;padding:0 6px;border-top:1px solid var(--line)}header b{padding:10px 0}}
 @media(max-width:760px){.wtabs{display:none}.wsel{display:block}}
+.range{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:end;justify-content:space-between;margin:16px 0 0;padding:12px 16px;background:var(--soft);border-radius:3px}.range-dates{display:flex;gap:12px;flex-wrap:wrap}.range-dates input{width:auto}.range label{display:block;font-size:12px;font-weight:600;color:var(--sub);margin-bottom:4px}
 .churn-top{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:12px;margin-top:16px}
 @media(max-width:760px){.churn-top{grid-template-columns:minmax(0,1fr)}}
 .when-row{display:grid;grid-template-columns:110px minmax(0,1fr) 64px;gap:12px;align-items:center;padding:7px 0}
-.when-bar{height:14px;border-radius:3px;background:var(--soft)}.when-bar i{display:block;height:100%;border-radius:3px;background:var(--sub)}
+.when-bar{height:14px;border-radius:3px;background:var(--soft)}.when-bar i{display:block;height:100%;border-radius:3px;background:light-dark(#a8bdea,#4a5f8c)}
 .pager{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;justify-content:flex-end;padding:12px 0}
 .empty h2{font-size:20px}.empty .pri{min-height:44px;padding:10px 20px}
 .tabs{display:flex;gap:4px;flex-wrap:wrap;margin-bottom:12px}.tabs button.on{background:var(--blue);color:light-dark(#fff,#1d2125)}
@@ -638,38 +639,72 @@ function activation() {
 }
 
 // ---- Churn curve ----
+// Computed from your accounts that signed up in the chosen date range. Each day's share still active counts
+// only accounts that have reached that day (a survival curve), so recent sign-ups don't make churn look low.
+function churnRange(L) {
+  const first = L.reduce((m, a) => (a.signedUpOn && a.signedUpOn < m ? a.signedUpOn : m), todayStr());
+  return { from: S.churnFrom || first, to: S.churnTo || todayStr(), first };
+}
+function survival(A) {
+  const surv = [100]; let s = 1, last = 0;
+  for (let t = 1; t <= 90; t++) {
+    const atRisk = A.filter((a) => (churned(a) ? Math.max(1, churnDay(a)) >= t : dayOf(a) >= t)).length;
+    if (!atRisk) break;
+    const gone = A.filter((a) => churned(a) && Math.max(1, churnDay(a)) === t).length;
+    s *= 1 - gone / atRisk; surv.push(Math.round(s * 1000) / 10); last = t;
+  }
+  return { surv, last }; // surv[d] = % still active on day d, for d up to `last`
+}
 function churn() {
-  const c = S.ref.churn, quotes = S.ref.baseline?.quotes || [];
-  if (!c) return refGate('churn', 'Churn curve', `${skCards(4)}<div style="height:16px"></div>${skBlock(280)}`);
-  const cum = [0]; c.weeklyPct.forEach((w) => cum.push(Math.round((cum[cum.length - 1] + w) * 10) / 10));
-  const days = [0, 7, 14, 21, 28, 35, 42, 49, 56, 63, 70, 77, 84, 90];
-  const active = S.churnMode === 'active', val = (v) => active ? 100 - v : v, lo = active ? 60 : 0, hi = active ? 100 : 40;
-  const W = 760, H = 280, x = (d) => 60 + (d / 90) * (W - 90), y = (v) => H - 30 - ((v - lo) / (hi - lo)) * (H - 50);
-  const pts = days.map((d, i) => [x(d), y(val(cum[i]))]);
-  const ticks = active ? [60, 70, 80, 90, 100] : [0, 10, 20, 30, 40];
-  const svg = `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${active ? 'Share of new accounts still active over 90 days' : 'Share of new accounts lost over 90 days'}">
-    ${ticks.map((t) => `<line x1="52" x2="${W - 20}" y1="${y(t)}" y2="${y(t)}" stroke="var(--line)"/><text x="46" y="${y(t) + 4}" text-anchor="end">${t}%</text>`).join('')}
-    ${[21].map((d) => `<line x1="${x(d)}" x2="${x(d)}" y1="16" y2="${H - 30}" stroke="var(--grn)" stroke-dasharray="4 4"/><text x="${x(d) + 6}" y="${active ? H - 40 : 28}" style="fill:var(--grn)">Day 21: activation check</text>`).join('')}
-    <polyline fill="none" stroke="var(--red)" stroke-width="2.5" points="${pts.map((p) => p.join(',')).join(' ')}"/>
-    <circle cx="${pts[pts.length - 1][0]}" cy="${pts[pts.length - 1][1]}" r="4" fill="var(--red)"/>
-    <text x="${pts[pts.length - 1][0] - 6}" y="${pts[pts.length - 1][1] + (active ? 20 : -10)}" text-anchor="end" style="fill:var(--ink);font-weight:600">${val(cum[cum.length - 1])}% at day 90</text>
-    ${[0, 30, 60, 90].map((d) => `<text x="${x(d)}" y="${H - 8}" text-anchor="middle">${d ? 'Day ' + d : 'Sign-up'}</text>`).join('')}</svg>`;
-  const L = list(), churned = L.filter((a) => a.churnedOn).length;
-  const months = c.byMonthPct || [], top = Math.max(0, ...months.map((b) => b.pct)), worst = months.find((b) => b.pct === top);
-  const inTen = Math.round(c.total90Pct / 10);
-  return `<h1>Churn curve</h1><div class="hint">How many new accounts leave in their first 90 days, and when. Every percentage on this page is a share of all new accounts.</div>
-    <div class="churn-top">
-      <div class="card"><div class="l">Leave within 90 days</div><div class="v" style="color:var(--red);font-size:44px">${esc(c.total90Pct)}%</div><div class="hint">of all new accounts: about ${inTen} in every 10</div></div>
-      <div class="card"><div class="l">When they leave</div>
-        ${months.map((b) => { const w = b === worst; return `<div class="when-row"><div style="${w ? 'font-weight:600' : ''}">Days ${esc(b.days)}</div>
-          <div class="when-bar"><i style="width:${top ? (b.pct / top) * 100 : 0}%;${w ? 'background:var(--red)' : ''}"></i></div>
-          <div style="text-align:right;font-weight:${w ? 700 : 600};${w ? 'color:var(--red)' : ''}">${esc(b.pct)}%</div></div>`; }).join('')}
-        ${worst ? `<div class="hint" style="margin-top:6px">Most leave in days ${esc(worst.days)}, after the day-21 activation check.</div>` : ''}</div>
-    </div>
-    <div class="box" style="margin-top:16px"><div class="tabs">${[['active', 'Still active'], ['lost', 'Lost so far']].map(([k, l]) => `<button data-churn="${k}" class="${S.churnMode === k ? 'on' : ''}">${l}</button>`).join('')}</div>
-    ${svg}<p class="hint" style="margin:8px 0 0">${esc(c.note)}</p></div>
-    <div class="cols">${quotes.map((q) => `<blockquote>“${esc(q.text)}”<div class="hint" style="font-style:normal">${esc(q.who)}, churned day ${esc(q.churnDay)}</div></blockquote>`).join('')}</div>
-    <h2>Your accounts</h2>${gate(L.length ? `<p>${churned} of ${L.length} of your accounts have churned. ${L.filter((a) => dayOf(a) >= 90).length} have reached day 90.</p>` : `<div class="empty"><p><b>No accounts yet.</b> Add one to track its churn risk.</p><button class="pri" data-go="tracker">Get started</button></div>`, skLine('60%'))}`;
+  const quotes = S.ref.baseline?.quotes || [];
+  const all = list().filter((a) => a.signedUpOn);
+  const R = churnRange(all), A = all.filter((a) => a.signedUpOn >= R.from && a.signedUpOn <= R.to);
+  const presets = [['all', 'All time'], ['90', 'Last 90 days'], ['180', 'Last 6 months'], ['year', 'This year']];
+  const preset = !S.churnFrom && !S.churnTo ? 'all' : S.churnPreset || '';
+  const picker = `<div class="range"><div class="range-dates"><div><label for="churnFrom">Signed up from</label><input id="churnFrom" type="date" value="${esc(R.from)}" max="${esc(R.to)}"></div>
+      <div><label for="churnTo">to</label><input id="churnTo" type="date" value="${esc(R.to)}" min="${esc(R.from)}" max="${todayStr()}"></div></div>
+      <div class="tabs" role="group" aria-label="Quick ranges" style="margin:0">${presets.map(([k, l]) => `<button data-crange="${k}" class="${preset === k ? 'on' : ''}" aria-pressed="${preset === k}">${l}</button>`).join('')}</div></div>`;
+  const head = `<h1>Churn curve</h1><div class="hint">How many of your new accounts leave in their first 90 days, and when. Pick the sign-up dates to compare groups of customers.</div>${all.length ? picker : ''}`;
+  const body = (() => {
+    if (!all.length) return `<div class="empty"><p><b>No accounts yet.</b> Add one to see when your customers leave.</p><button class="pri" data-go="tracker">Get started</button></div>`;
+    if (!A.length) return `<div class="empty"><p><b>No accounts signed up in this range.</b> Try a wider range.</p><button data-crange="all">Show all time</button></div>`;
+    const { surv, last } = survival(A), lost = (d) => d <= last ? Math.round((100 - surv[d]) * 10) / 10 : null;
+    const fmt = (v) => (Math.round(v * 10) / 10) + '%';
+    const n90 = A.filter((a) => dayOf(a) >= 90 || (churned(a) && churnDay(a) <= 90)).length, gone = A.filter(churned).length;
+    const total = lost(90);
+    const buckets = [[1, 30], [31, 60], [61, 90]].map(([f, t]) => ({ days: `${f}–${t}`, pct: last >= t ? Math.round((lost(t) - lost(f - 1)) * 10) / 10 : null }));
+    const top = Math.max(0, ...buckets.map((b) => b.pct ?? 0)), worst = top > 0 ? buckets.find((b) => b.pct === top) : null;
+    // chart
+    const active = S.churnMode === 'active', maxLost = Math.max(...surv.map((v) => 100 - v));
+    const span = Math.max(10, Math.ceil((maxLost + 5) / 10) * 10);
+    const lo = active ? 100 - span : 0, hi = active ? 100 : span, val = (v) => active ? v : Math.round((100 - v) * 10) / 10;
+    const W = 760, H = 280, x = (d) => 60 + (d / 90) * (W - 90), y = (v) => H - 30 - ((v - lo) / (hi - lo)) * (H - 50);
+    const days = [0, 7, 14, 21, 28, 35, 42, 49, 56, 63, 70, 77, 84, 90].filter((d) => d <= last);
+    if (days[days.length - 1] !== last) days.push(last);
+    const pts = days.map((d) => [x(d), y(val(surv[d]))]), end = pts[pts.length - 1];
+    const step = span <= 20 ? 5 : 10, ticks = []; for (let t = lo; t <= hi; t += step) ticks.push(t);
+    const svg = `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${active ? 'Share of accounts still active' : 'Share of accounts lost'} over their first 90 days">
+      ${ticks.map((t) => `<line x1="52" x2="${W - 20}" y1="${y(t)}" y2="${y(t)}" stroke="var(--line)"/><text x="46" y="${y(t) + 4}" text-anchor="end">${t}%</text>`).join('')}
+      <polyline fill="none" stroke="var(--red)" stroke-width="2.5" points="${pts.map((p) => p.join(',')).join(' ')}"/>
+      <circle cx="${end[0]}" cy="${end[1]}" r="4" fill="var(--red)"/>
+      <text x="${end[0] - 6}" y="${end[1] + (active ? 20 : -10)}" text-anchor="end" style="fill:var(--ink);font-weight:600">${fmt(val(surv[last]))} at day ${last}</text>
+      ${[0, 30, 60, 90].map((d) => `<text x="${x(d)}" y="${H - 8}" text-anchor="middle">${d ? 'Day ' + d : 'Sign-up'}</text>`).join('')}</svg>`;
+    return `<div class="churn-top">
+        <div class="card"><div class="l">Leave within 90 days</div>${total != null
+          ? `<div class="v" style="color:var(--red);font-size:44px">${fmt(total)}</div><div class="hint">of accounts in this range: about ${Math.round(total / 10)} in every 10</div>`
+          : `<div class="v" style="font-size:44px">${fmt(lost(last))}</div><div class="hint">lost by day ${last}. No account in this range has reached day 90 yet.</div>`}
+          <div class="hint" style="margin-top:6px">Research baseline: 30%</div></div>
+        <div class="card"><div class="l">When they leave</div>
+          ${buckets.map((b) => { const w = b === worst; return `<div class="when-row"><div style="${w ? 'font-weight:600' : ''}">Days ${esc(b.days)}</div>
+            <div class="when-bar"><i style="width:${b.pct != null && top ? (b.pct / top) * 100 : 0}%;${w ? 'background:var(--red)' : ''}"></i></div>
+            <div style="text-align:right;font-weight:${w ? 700 : 600};${w ? 'color:var(--red)' : ''}">${b.pct == null ? '<span class="hint">Not yet</span>' : fmt(b.pct)}</div></div>`; }).join('')}
+          ${worst ? `<div class="hint" style="margin-top:6px">Most leave in days ${esc(worst.days)}.</div>` : ''}</div>
+      </div>
+      <div class="box" style="margin-top:16px"><div class="tabs">${[['active', 'Still active'], ['lost', 'Lost so far']].map(([k, l]) => `<button data-churn="${k}" class="${S.churnMode === k ? 'on' : ''}">${l}</button>`).join('')}</div>
+      ${svg}<p class="hint" style="margin:8px 0 0">${A.length} account${A.length === 1 ? '' : 's'} signed up in this range. ${gone} churned, and ${n90} ${n90 === 1 ? 'has' : 'have'} a full 90-day result. Each day counts only accounts that have reached it.</p></div>
+      <div class="cols">${quotes.map((q) => `<blockquote>“${esc(q.text)}”<div class="hint" style="font-style:normal">${esc(q.who)}, churned day ${esc(q.churnDay)}</div></blockquote>`).join('')}</div>`;
+  })();
+  return head + gate(body, `${skCards(2)}<div style="height:16px"></div>${skBlock(280)}`);
 }
 
 // ---- Hypothesis check: end-user behaviour that proves or disproves the hypothesis ----
@@ -802,6 +837,10 @@ document.addEventListener('click', async (e) => {
   const pgb = t.closest('[data-page]'); if (pgb) { const [k, n] = pgb.dataset.page.split('|'); S.page[k] = Number(n); render(true); if (k === 'tracker') scrollTo(0, 0); return; }
   const m = t.closest('[data-metric]'); if (m) { S.metric = m.dataset.metric; render(true); return; }
   const ch = t.closest('[data-churn]'); if (ch) { S.churnMode = ch.dataset.churn; render(true); return; }
+  const cr = t.closest('[data-crange]'); if (cr) { const k = cr.dataset.crange, today = todayStr();
+    S.churnPreset = k; S.churnTo = k === 'all' ? null : today;
+    S.churnFrom = k === 'all' ? null : k === 'year' ? today.slice(0, 4) + '-01-01' : addDays(today, -Number(k));
+    S.clearFields = true; render(true); return; }
   const d = t.closest('[data-done]'); if (d) { const [id, task] = d.dataset.done.split('|'); const a = S.rows.get(id); if (a) save(a, { doneTasks: { [task]: true } }); return; }
   const am = t.closest('[data-auth]'); if (am) { S.authMode = am.dataset.auth; S.authMsg = null; S.authPw = ''; render(true); return; }
   const act = t.closest('[data-do]')?.dataset.do;
@@ -831,6 +870,11 @@ document.addEventListener('change', (e) => {
   if (e.target.dataset?.plan) { const a = S.rows.get(route().id); if (a) save(a, { ahaPlan: { [e.target.dataset.plan]: e.target.checked } }); return; }
   if (e.target.dataset?.own) { const a = S.rows.get(e.target.dataset.own); if (a && TEAM.includes(e.target.value)) save(a, { owner: e.target.value }); return; }
   if (e.target.id === 'weekSel') { setWeekTab(e.target.value); return; }
+  if (e.target.id === 'churnFrom' || e.target.id === 'churnTo') { const v = e.target.value; if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) return;
+    const R = churnRange(list().filter((a) => a.signedUpOn));
+    let from = e.target.id === 'churnFrom' ? v : R.from, to = e.target.id === 'churnTo' ? v : R.to;
+    if (from > to) [from, to] = [to, from];
+    S.churnFrom = from; S.churnTo = to > todayStr() ? todayStr() : to; S.churnPreset = ''; S.clearFields = true; render(true); return; }
   if (e.target.id === 'hypReal') { S.hypReal = e.target.checked; S.clearFields = true; render(true); }
 });
 
