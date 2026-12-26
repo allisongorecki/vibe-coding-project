@@ -799,14 +799,10 @@ function analytics() {
     const p7 = L.filter((a) => dayOf(a) >= 7), aha7 = p7.filter(week1);
     const ahaDays = L.filter((a) => a.milestones?.m2).map((a) => a.milestones.m2.day);
     const seats21 = p21.length ? p21.reduce((n, a) => n + (a.seats || 0), 0) / p21.length : null;
-    const live = L.filter((a) => !churned(a)), users = live.length ? live.reduce((n, a) => n + (a.seats || 0), 0) / live.length : null;
-    const band = (v) => v == null ? null : v >= 3 ? 'var(--grn)' : v >= 2 ? 'var(--amb)' : 'var(--red)'; // green 3+, yellow 2 to 3, red below 2
-    const u3 = live.filter((a) => (a.seats || 0) >= 3).length, u2 = live.filter((a) => (a.seats || 0) >= 2 && (a.seats || 0) < 3).length, u1 = live.length - u3 - u2;
     const ind = [
       ['Reached the aha action in week one', pc(rate(aha7.length, p7.length)), `${aha7.length} of ${p7.length} accounts past day 7`, 'Before: 22%', rate(aha7.length, p7.length) == null ? null : rate(aha7.length, p7.length) > 22],
       ['Median days to the aha action', ahaDays.length ? `${median(ahaDays)} days` : '—', `${ahaDays.length} accounts have reached it`, 'Target: by day 7', ahaDays.length ? median(ahaDays) <= 7 : null],
       ['Seats active per account after day 21', seats21 == null ? '—' : seats21.toFixed(1), `${p21.length} accounts past day 21`, 'Before: 1.4 · Goal: 3 or more', seats21 == null ? null : seats21 >= 3],
-      ['Active users per account', users == null ? '—' : users.toFixed(1), `Across ${live.length} live accounts: ${u3} with 3+, ${u2} with 2, ${u1} with 1 or none`, 'Green 3+ · Yellow 2 to 3 · Red below 2', band(users)],
     ];
 
     // ---- funnel: on-time milestone completion among accounts old enough ----
