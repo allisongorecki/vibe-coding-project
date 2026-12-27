@@ -644,8 +644,8 @@ function activation() {
 // only accounts that have reached that day (a survival curve), so recent sign-ups don't make churn look low.
 function churnRange(L) {
   const first = L.reduce((m, a) => (a.signedUpOn && a.signedUpOn < m ? a.signedUpOn : m), todayStr());
-  // default: the last 90 days of sign-ups (a 90-day cohort ending today)
-  return { from: S.churnFrom || addDays(todayStr(), -89), to: S.churnTo || todayStr(), first };
+  // default: the latest 90-day cohort with a full 90-day result (signed up 91 to 180 days ago)
+  return { from: S.churnFrom || addDays(todayStr(), -179), to: S.churnTo || addDays(todayStr(), -90), first };
 }
 function survival(A) {
   const surv = [100]; let s = 1, last = 0;
@@ -661,8 +661,8 @@ function churn() {
   const quotes = S.ref.baseline?.quotes || [];
   const all = list().filter((a) => a.signedUpOn);
   const R = churnRange(all), A = all.filter((a) => a.signedUpOn >= R.from && a.signedUpOn <= R.to);
-  const presets = [['90', 'Last 90 days'], ['180', 'Last 6 months'], ['year', 'This year']];
-  const preset = !S.churnFrom && !S.churnTo ? '90' : S.churnPreset || '';
+  const presets = [['full', 'Latest full 90 days'], ['90', 'Last 90 days'], ['180', 'Last 6 months'], ['year', 'This year']];
+  const preset = !S.churnFrom && !S.churnTo ? 'full' : S.churnPreset || '';
   const picker = `<div class="range"><div class="range-dates"><div><label for="churnFrom">Signed up from</label><input id="churnFrom" type="date" value="${esc(R.from)}" max="${esc(R.to)}"></div>
       <div><label for="churnTo">to</label><input id="churnTo" type="date" value="${esc(R.to)}" min="${esc(R.from)}" max="${todayStr()}"></div></div>
       <div class="tabs" role="group" aria-label="Quick ranges" style="margin:0">${presets.map(([k, l]) => `<button data-crange="${k}" class="${preset === k ? 'on' : ''}" aria-pressed="${preset === k}">${l}</button>`).join('')}</div></div>`;
@@ -847,8 +847,8 @@ document.addEventListener('click', async (e) => {
   const ch = t.closest('[data-churn]'); if (ch) { S.churnMode = ch.dataset.churn; render(true); return; }
   const fu = t.closest('[data-fu]'); if (fu) { S.fuOpen = S.fuOpen === fu.dataset.fu ? null : fu.dataset.fu; render(true); return; }
   const cr = t.closest('[data-crange]'); if (cr) { const k = cr.dataset.crange, today = todayStr();
-    S.churnPreset = k; S.churnTo = today;
-    S.churnFrom = k === 'year' ? today.slice(0, 4) + '-01-01' : addDays(today, -(Number(k) - 1));
+    S.churnPreset = k; S.churnTo = k === 'full' ? addDays(today, -90) : today;
+    S.churnFrom = k === 'full' ? addDays(today, -179) : k === 'year' ? today.slice(0, 4) + '-01-01' : addDays(today, -(Number(k) - 1));
     S.clearFields = true; render(true); return; }
   const d = t.closest('[data-done]'); if (d) { const [id, task] = d.dataset.done.split('|'); const a = S.rows.get(id); if (a) save(a, { doneTasks: { [task]: true } }); return; }
   const am = t.closest('[data-auth]'); if (am) { S.authMode = am.dataset.auth; S.authMsg = null; S.authPw = ''; render(true); return; }
