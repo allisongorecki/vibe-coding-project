@@ -62,7 +62,7 @@ The biggest technical risk is that the product events the milestones depend on m
 
 | Risk or assumption | Why it matters | What to do first |
 |---|---|---|
-| The "aha" action is assumed: a team's first workflow with a step finished by someone other than the buyer | Milestone 2, the flags and week-one activation all hang on it | Agree the definition with product before building detection |
+| The "aha" action is assumed: a team's first workflow with a step finished by someone other than the buyer | Milestone 2, the flags and the aha action by day 7 all hang on it | Agree the definition with product before building detection |
 | Product analytics may not emit the events needed (aha detected, seat activated, workflow scheduled) | Without them, every milestone is manual and "Needs confirming" never appears | Audit existing events; add the missing ones to the product |
 | Account IDs may not match across the CRM, billing and product analytics | Joining ARR, owner and activity per account fails | Pick one account key and map the others to it |
 | The hypothesis is not validated; week-three activation has no baseline | The tool may be built around the wrong lever | Start recording milestone confirmations now to get a baseline |

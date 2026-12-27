@@ -14,7 +14,7 @@ New accounts never reach first value in the first three weeks, so they churn bef
 
 ## Hypothesis
 
-> We believe **a guided week-one activation path that surfaces the core "aha" action** will cause **more new accounts reaching first value and staying past 90 days** for **new B2B SaaS accounts**. We'll know we're right when **week-one activation rises above 40% and 90-day churn drops**.
+> We believe **a guided three-week activation path that surfaces the core "aha" action** will cause **more new accounts reaching first value and staying past 90 days** for **new B2B SaaS accounts**. We'll know we're right when **week-three activation rises above 80% and 90-day churn drops**.
 
 ## Risk type
 
@@ -32,7 +32,7 @@ If guiding the first action doesn't move activation, onboarding isn't the real p
 
 - **Real data (domain metrics):**
   - 30%, 90-day churn: share of new accounts gone within 3 months.
-  - 22%, Activation rate: reach the "aha" action in week one.
+  - 22%, Aha action by day 7: week 1 of the three-week activation path.
   - 1.4, Seats active / account: adoption rarely spreads past the buyer.
 - **User voice (verbatim quotes):**
   - "I signed up, poked around for ten minutes, and never figured out what it actually did for my team.", Ops lead, churned day 12

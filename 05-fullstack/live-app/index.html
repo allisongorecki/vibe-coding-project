@@ -184,7 +184,7 @@ function tasksFor(a) {
     if (group) out.push({ a, id, group, type, task, play: true, when: gap < 0 ? `Due day ${due} · ${-gap} day${gap === -1 ? '' : 's'} overdue` : gap === 0 ? `Due day ${due} · today` : gap === 1 ? `Due day ${due} · tomorrow` : `Due day ${due} · in ${gap} days` });
   };
   const called = (from) => tpsOf(a).some((t) => t.type === 'CSM call' && t.day >= from);
-  // 1. week-one aha: book a first-workflow session by day 5
+  // 1. week 1 of the path, the aha action: book a first-workflow session by day 5
   if (!ahaReached(a) && day >= 2 && day <= 10 && !called(3)) play('play-aha', 5, 'CSM call', 'Book a first-workflow session: build it live with the buyer and hand one step to a teammate.');
   // 3. beyond the buyer: day-10 invite ask, day-12 call for single-seat accounts
   if (ahaReached(a) && !a.milestones?.m3 && (a.seats ?? 0) < 3 && day >= 7 && day <= 14 && invitesOf(a).length < 2) play('play-invite', 10, 'Email', 'Ask the buyer to name two teammates, then send them invites.');
@@ -430,7 +430,7 @@ function overview() {
   const L = list(), past7 = L.filter((a) => dayOf(a) >= 7), past21 = L.filter((a) => dayOf(a) >= 21);
   const live = {
     'Week-three activation': past21.length ? `${pct(past21.filter(week3).length, past21.length)}% (${past21.filter(week3).length} of ${past21.length})` : 'No account past day 21 yet',
-    'Week-one activation': past7.length ? `${pct(past7.filter(week1).length, past7.length)}% (${past7.filter(week1).length} of ${past7.length})` : 'No account past day 7 yet',
+    'Aha action by day 7': past7.length ? `${pct(past7.filter(week1).length, past7.length)}% (${past7.filter(week1).length} of ${past7.length})` : 'No account past day 7 yet',
     'Seats active / account': L.length ? (L.reduce((s, a) => s + (a.seats || 0), 0) / L.length).toFixed(1) : '—',
     '90-day churn': L.length ? `${L.filter((a) => a.churnedOn).length} of ${L.length} churned so far` : '—',
   };
@@ -491,10 +491,10 @@ function account(r) {
   const day = dayOf(a), done = actDone(a), busy = S.busy.has(a.id) ? 'disabled' : '';
   const defs = S.ref.milestones?.items || ['m1', 'm2', 'm3', 'm4', 'm5'].map((id) => ({ id, title: id, by: '' }));
   const why = flagOf(a) === 'no_aha' ? ['No aha action yet.', 'A CSM call should walk the buyer through their first workflow live.'] : flagOf(a) === 'buyer' ? ['Only the buyer is using it.', 'Ask the buyer which two people run the workflow with them.'] : flagOf(a) === 'aha_soon' ? ['Aha action due by day 7.', 'Book a first-workflow session now, before the account is flagged.'] : null;
-  // improvement 1: week-one aha plan
+  // improvement 1: aha plan for week 1 of the three-week path
   const PLAN = [['booked', 'First-workflow session booked'], ['built', 'Buyer built the first workflow live'], ['handed', 'One step handed to a teammate']];
   const plan = a.ahaPlan || {};
-  const ahaBox = !churned(a) && !a.milestones?.m2 && day <= 14 ? `<div class="box"><h3>Week-one aha plan <span class="hint" style="font-weight:400">· ${PLAN.filter(([k]) => plan[k]).length} of 3 done${day <= 7 ? ` · ${7 - day} day${7 - day === 1 ? '' : 's'} to day 7` : ' · past day 7'}</span></h3>
+  const ahaBox = !churned(a) && !a.milestones?.m2 && day <= 14 ? `<div class="box"><h3>Aha plan: week 1 of 3 <span class="hint" style="font-weight:400">· ${PLAN.filter(([k]) => plan[k]).length} of 3 done${day <= 7 ? ` · ${7 - day} day${7 - day === 1 ? '' : 's'} to day 7` : ' · past day 7'}</span></h3>
     ${PLAN.map(([k, l]) => `<label class="chk" style="padding:6px 0"><input type="checkbox" data-plan="${k}" ${plan[k] ? 'checked' : ''} ${busy}> ${l}</label>`).join('')}
     <p class="hint" style="margin:6px 0 0">When all three are done, confirm "Aha action reached" below with the customer.</p></div>` : '';
   // improvement 3: bring the team in
@@ -596,7 +596,7 @@ function myWeek() {
 function activation() {
   const c = S.ref.cohorts;
   if (!c) return refGate('cohorts', 'Activation trend', `<div class="tabs">${skLine('160px', 36)} ${skLine('170px', 36)}</div>${skBlock(260)}`);
-  const M = { w1: ['Week-one activation', (m) => pct(m.week1, m.accounts), 22, null, '%'], w3: ['Week-three activation', (m) => m.week3Of ? pct(m.week3, m.week3Of) : null, null, 80, '%'], seats: ['Seats active per account', (m) => m.seats, 1.4, 3, ''] };
+  const M = { w1: ['Aha action by day 7', (m) => pct(m.week1, m.accounts), 22, null, '%'], w3: ['Week-three activation', (m) => m.week3Of ? pct(m.week3, m.week3Of) : null, null, 80, '%'], seats: ['Seats active per account', (m) => m.seats, 1.4, 3, ''] };
   const [title, val, base, goal, unit] = M[S.metric];
   const months = c.months, vals = months.map(val), hi = unit === '%' ? 100 : 3.5, lo = unit === '%' ? 0 : 0;
   const W = 760, H = 260, x = (i) => 70 + i * ((W - 100) / Math.max(1, months.length - 1)), y = (v) => H - 30 - ((v - lo) / (hi - lo)) * (H - 50);
@@ -617,11 +617,11 @@ function activation() {
     const label = parseDay(k + '-01').toLocaleDateString(undefined, { month: 'short', year: 'numeric' });
     return `<tr><td><b>${esc(label)}</b></td><td>${A.length}</td><td>${p7.length ? `${pct(p7.filter(week1).length, p7.length)}% (${p7.filter(week1).length} of ${p7.length})` : 'Not yet at day 7'}</td><td>${p21.length ? `${pct(p21.filter(week3).length, p21.length)}% (${p21.filter(week3).length} of ${p21.length})` : 'Not yet at day 21'}</td><td>${(A.reduce((s, a) => s + (a.seats || 0), 0) / A.length).toFixed(1)}</td><td>${esc(mostStuck(A) || 'Not yet')}</td></tr>`;
   }).join('');
-  return `<h1>Activation trend</h1><div class="hint">By sign-up month. The guided path started in ${esc(months.find((m) => m.month === c.pathStartMonth)?.label || c.pathStartMonth)}.</div>
+  return `<h1>Activation trend</h1><div class="hint">By sign-up month. The guided three-week activation path started in ${esc(months.find((m) => m.month === c.pathStartMonth)?.label || c.pathStartMonth)}.</div>
     <div class="tabs" style="margin-top:16px">${Object.entries(M).map(([k, m]) => `<button data-metric="${k}" class="${S.metric === k ? 'on' : ''}">${m[0]}</button>`).join('')}</div>
     <div class="box">${svg}<p class="hint" style="margin:8px 0 0">Illustrative history: ${esc(c.note)}</p></div>
     <h2>Month by month</h2>
-    <div class="scroll"><table class="stack"><thead><tr><th>Signed up</th><th>Accounts</th><th>Week-one activation</th><th>Week-three activation</th><th>Seats / account</th><th>90-day churn</th><th>Where most accounts got stuck</th></tr></thead><tbody>
+    <div class="scroll"><table class="stack"><thead><tr><th>Signed up</th><th>Accounts</th><th>Aha by day 7</th><th>Week-three activation</th><th>Seats / account</th><th>90-day churn</th><th>Where most accounts got stuck</th></tr></thead><tbody>
       ${months.map((m) => { const w3 = m.week3Of ? pct(m.week3, m.week3Of) : null, ch = m.churnOf ? pct(m.churned, m.churnOf) : null, after = m.month >= c.pathStartMonth;
         return `<tr style="${after ? 'background:var(--bluebg)' : ''}"><td><b>${esc(m.label)}</b></td><td>${m.accounts}</td><td>${pct(m.week1, m.accounts)}% <span class="hint">(${m.week1})</span></td>
           <td>${w3 == null ? '<span class="hint">Not measured</span>' : `${w3}% <span class="hint">(${m.week3}${m.week3Partial ? ` of ${m.week3Of}, partial` : ''})</span>`}</td><td>${m.seats}</td>
@@ -630,7 +630,7 @@ function activation() {
     </tbody></table></div>
     <p class="hint">Illustrative history. Shaded rows signed up after the guided path started.</p>
     <h2>Your accounts, live</h2>
-    ${gate(S.rows.size ? `<div class="scroll"><table class="stack"><thead><tr><th>Sign-up month</th><th>Accounts</th><th>Week-one activation</th><th>Week-three activation</th><th>Seats / account</th><th>Where most got stuck</th></tr></thead><tbody>${liveRows}</tbody></table></div>
+    ${gate(S.rows.size ? `<div class="scroll"><table class="stack"><thead><tr><th>Sign-up month</th><th>Accounts</th><th>Aha by day 7</th><th>Week-three activation</th><th>Seats / account</th><th>Where most got stuck</th></tr></thead><tbody>${liveRows}</tbody></table></div>
     <p class="hint">Computed from the accounts in your database. An account counts once it has reached the day in question.</p>` : `<div class="empty"><p><b>No accounts yet.</b> Add one to see your own activation figures here.</p><button class="pri" data-go="tracker">Get started</button></div>`, skTable(2, 5))}`;
 }
 
@@ -673,7 +673,7 @@ function analytics() {
     const ahaDays = L.filter((a) => a.milestones?.m2).map((a) => a.milestones.m2.day);
     const seats21 = p21.length ? p21.reduce((n, a) => n + (a.seats || 0), 0) / p21.length : null;
     const ind = [
-      ['Reached the aha action in week one', pc(rate(aha7.length, p7.length)), `${aha7.length} of ${p7.length} accounts past day 7`, 'Before: 22%', rate(aha7.length, p7.length) == null ? null : rate(aha7.length, p7.length) > 22],
+      ['Reached the aha action by day 7', pc(rate(aha7.length, p7.length)), `${aha7.length} of ${p7.length} accounts past day 7`, 'Before: 22%', rate(aha7.length, p7.length) == null ? null : rate(aha7.length, p7.length) > 22],
       ['Median days to the aha action', ahaDays.length ? `${median(ahaDays)} days` : '—', `${ahaDays.length} accounts have reached it`, 'Target: by day 7', ahaDays.length ? median(ahaDays) <= 7 : null],
       ['Seats active per account after day 21', seats21 == null ? '—' : seats21.toFixed(1), `${p21.length} accounts past day 21`, 'Before: 1.4 · Goal: 3 or more', seats21 == null ? null : seats21 >= 3],
     ];
@@ -743,11 +743,11 @@ function analytics() {
       </tbody></table></div>
 
       <h2>By sign-up month</h2>
-      <div class="scroll"><table class="stack"><thead><tr><th>Sign-up month</th><th>Accounts</th><th>Week-one aha</th><th>Week-three activation</th><th>Seats / account</th><th>90-day churn</th></tr></thead><tbody>${months}</tbody></table></div>
+      <div class="scroll"><table class="stack"><thead><tr><th>Sign-up month</th><th>Accounts</th><th>Aha by day 7</th><th>Week-three activation</th><th>Seats / account</th><th>90-day churn</th></tr></thead><tbody>${months}</tbody></table></div>
 
       <h2>How this is measured</h2>
       <ul class="hint" style="padding-left:18px;line-height:1.7">
-        <li>Each account counts at a checkpoint only once it has reached that day: day 7 for week one, day 21 for week three, day 90 for churn.</li>
+        <li>Each account counts at a checkpoint only once it has reached that day: day 7 for the aha action (week 1 of the path), day 21 for week-three activation, day 90 for churn.</li>
         <li>Week-three activation means milestones 2 to 4 confirmed by day 21: the aha action, three people active, and the workflow running on a schedule.</li>
         <li>Churn comes from "Mark as churned" on the Account page. An account that churned by day 90 counts against the 30% goal.</li>
         <li>A verdict needs at least ${MIN_N} accounts past the checkpoint. With fewer, one account can move the rate by 10 points or more.</li>

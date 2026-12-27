@@ -16,7 +16,7 @@ insert into public.milestone_definitions (id, position, title, detail, due_label
 
 insert into public.baseline_metrics (id, label, value, note, tone) values
   ('churn90', '90-day churn', '30%', 'Share of new accounts gone within 3 months.', 'bad'),
-  ('activation', 'Activation rate', '22%', 'Reach the "aha" action in week one.', 'warn'),
+  ('activation', 'Aha action by day 7', '22%', 'Week 1 of the three-week activation path.', 'warn'),
   ('seats', 'Seats active / account', '1.4', 'Adoption rarely spreads past the buyer.', 'warn');
 
 insert into public.customer_quotes (id, body, speaker, churn_day) values

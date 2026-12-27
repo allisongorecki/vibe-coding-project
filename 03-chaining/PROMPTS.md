@@ -14,10 +14,10 @@ Add these two screens. Each fills a gap the current three leave open.
 
 1. Activation trend by sign-up month
 
-The overview sets goals: week-three activation above 80%, seats rising to 2 or more, churn dropping. But nothing shows whether those numbers are moving. Today's tracker only covers the 7 accounts in their first 21 days, and the churn screen is one fixed 90-day curve. This screen would group accounts by the month they signed up and chart, month by month:
+The overview sets goals: week-three activation above 80%, seats rising to 3 or more, churn dropping. But nothing shows whether those numbers are moving. Today's tracker only covers the 7 accounts in their first 21 days, and the churn screen is one fixed 90-day curve. This screen would group accounts by the month they signed up and chart, month by month:
 
 Week-three activation against the 80% line. It's also where that missing week-three baseline gets measured.
-Week-one activation, against today's 22%.
+The aha action by day 7 (week 1 of the three-week path), against today's 22%.
 Seats active per account, against 1.4.
 90-day churn, against 30%. This only fills in once a group of accounts reaches day 90.
 

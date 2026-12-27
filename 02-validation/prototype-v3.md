@@ -15,7 +15,7 @@ New accounts never reach first value in the first three weeks, so they churn bef
 ## Context injected (no placeholders)
 
 - **Real user quotes on screen:** “I signed up, poked around for ten minutes, and never figured out what it actually did for my team.” / “Nobody on my team adopted it, so I stopped logging in. It felt like one more tool to babysit.”
-- **Domain metrics on screen:** 30% 90-day churn: share of new accounts gone within 3 months. / 22% Activation rate: reach the "aha" action in week one. / 1.4 Seats active / account: adoption rarely spreads past the buyer.
+- **Domain metrics on screen:** 30% 90-day churn: share of new accounts gone within 3 months. / 22% Aha action by day 7: week 1 of the three-week activation path. / 1.4 Seats active / account: adoption rarely spreads past the buyer.
 
 ## Iteration log (v1 → v3)
 

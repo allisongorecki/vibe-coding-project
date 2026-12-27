@@ -7,12 +7,12 @@
 
 ## Problem
 
-Too many new enterprise accounts leave before day 90. 30% are gone within 3 months, only 22% reach the "aha" action in week one, and adoption rarely spreads past the buyer.
+Too many new enterprise accounts leave before day 90. 30% are gone within 3 months, only 22% reach the "aha" action by day 7, the first week of the three-week activation path, and adoption rarely spreads past the buyer.
 
 | Metric | Today | What it means |
 |---|---|---|
 | 90-day churn | 30% | Share of new accounts gone within 3 months |
-| Activation rate | 22% | Reach the "aha" action in week one |
+| Aha action by day 7 | 22% | Week 1 of the three-week activation path |
 | Seats active / account | 1.4 | Adoption rarely spreads past the buyer |
 
 Churned customers describe two failures: never seeing the value, and never getting the team on board.
@@ -24,7 +24,7 @@ The Retention Engine exists to act on this hypothesis:
 
 > We believe a guided three-week activation path that surfaces the core "aha" action will cause more new accounts reaching first value and staying past 90 days for new B2B SaaS accounts. We'll know we're right when week-three activation rises above 80% and 90-day churn drops.
 
-**The hypothesis is not validated yet.** The three metrics and two quotes above are the only real evidence, and they show the problem, not the fix. Week-three activation has no baseline: today's 22% is a week-one figure. The prototype's trend screen shows activation rising after September, but those figures are made up and must not be cited as a result.
+**The hypothesis is not validated yet.** The three metrics and two quotes above are the only real evidence, and they show the problem, not the fix. Week-three activation has no baseline: today's 22% only covers the aha action by day 7, the path's first week. The prototype's trend screen shows activation rising after September, but those figures are made up and must not be cited as a result.
 
 The product's job is therefore twofold: give the onboarding team one place to move each new client through the three-week milestones, and record those milestones so the hypothesis can finally be tested.
 
@@ -49,7 +49,7 @@ The roles come from the prototype's sample comments and task owners. They have n
   - **Account tracker:** every new client in its first 21 days, with stage, milestones, next touchpoint and an at-risk flag. Filters for needs a touchpoint, at risk, on track and missing data.
   - **Account page:** five milestones with confirmation, team comments, touchpoint history and logging, and a switch-account dropdown.
   - **My week:** touchpoints due or overdue across all accounts, milestones waiting for confirmation, task owners and team workload.
-  - **Activation trend:** week-one and week-three activation, seats per account and 90-day churn by sign-up month.
+  - **Activation trend:** the aha action by day 7, week-three activation, seats per account and 90-day churn by sign-up month.
   - **Data states:** loading, empty, error and missing-field handling in the tracker.
 - **Out (explicitly):**
   - Anything the end customer sees, including the in-product guided path itself. An early version of the prototype showed it and was removed.
@@ -78,7 +78,7 @@ Sixteen requirements, ten of them Must. The prototype shows how each one should 
 | 11 | Loading, empty and error states | Must | Skeleton rows while loading. "No data yet." when there are no accounts. "Loading error. Refresh dashboard." with a refresh button when the fetch fails. |
 | 12 | Missing fields say where the data comes from | Should | A missing field shows "—", its source (CRM, billing or product) and a retry. A missing stage sets the flag to No data. A missing next touchpoint shows "None scheduled" and a way to schedule one. |
 | 13 | My week task list | Should | Groups tasks into overdue, due tomorrow, later this week and milestones to confirm. Everyone / Only mine switch, Mark done with undo, owner reassignment, and a link that opens that account's page. |
-| 14 | Activation trend by sign-up month | Should | Week-one and week-three activation, seats per account and 90-day churn per month, with goal lines at 80% and 3 seats. Partial months marked. |
+| 14 | Activation trend by sign-up month | Should | The aha action by day 7, week-three activation, seats per account and 90-day churn per month, with goal lines at 80% and 3 seats. Partial months marked. |
 | 15 | Team workload | Could | Per owner: accounts owned, at-risk accounts, open tasks and overdue tasks. Updates when work is reassigned or done. |
 
 In the prototype, nothing is saved: confirmations, comments, touchpoints and reassignments disappear on reload. Screens load their data from JSON files, so the loading and error states are real; the empty and partial-data states are shown through a preview switch. My week can only open the tracker list, not a specific account page.
@@ -99,7 +99,7 @@ The product reads accounts from three systems and writes its own milestone, touc
 | Comment | Account, author, day, linked milestone, text | This tool | Made up; new ones lost on reload | `shared/data/accounts.json` |
 | Team | Members who can own accounts and tasks | Directory or CRM users | Role names, not people | `shared/data/team.json` |
 | Baseline | 90-day churn, activation rate, seats per account, quotes, hypothesis, goals | Analytics and research | Given by the project owner (real) | `shared/data/baseline.json` |
-| Monthly cohorts | Accounts, week-one and week-three activation, seats, churn per sign-up month | Computed from the above | Illustrative | `insights/data/cohorts.json` |
+| Monthly cohorts | Accounts, aha action by day 7, week-three activation, seats, churn per sign-up month | Computed from the above | Illustrative | `insights/data/cohorts.json` |
 | Churn | Account, churn date, reason | CRM or billing | Only the 30% total is real; churn dates in the sample are made up | `shared/data/accounts.json` (churn day per account) |
 
 **Events**
@@ -149,7 +149,7 @@ The Account page sits inside the Account tracker because separate screens in the
 
 | Real (given by the project owner) | Mocked |
 |---|---|
-| 30% 90-day churn, 22% week-one activation, 1.4 seats per account | All 7 accounts, their names, IDs, days and ARR |
+| 30% 90-day churn, 22% reaching the aha action by day 7, 1.4 seats per account | All 7 accounts, their names, IDs, days and ARR |
 | Both customer quotes | Every touchpoint, milestone state, comment and task owner |
 | The hypothesis and its 80% target | Every monthly figure on the activation trend, and the guided path's September start |
 | | The empty and partial-data states, shown through a preview switch |
@@ -159,7 +159,7 @@ The Account page sits inside the Account tracker because separate screens in the
 The biggest unknown is whether the hypothesis holds at all: nothing so far measures week-three activation or links the path to churn.
 
 - [ ] **What is the real aha action?** The prototype assumes a team's first workflow with a step finished by someone other than the buyer.
-- [ ] **What is today's week-three activation?** The 80% target has no baseline; 22% is a week-one figure.
+- [ ] **What is today's week-three activation?** The 80% target has no baseline; 22% only covers the aha action by day 7.
 - [ ] **How will we know the path caused any change?** Experiment framing was removed from the tool, so a before/after comparison needs a decision on method and owner.
 - [ ] **How many new enterprise accounts arrive each month?** At about 10 a month, one account moves a monthly figure by roughly 10 points.
 - [ ] **Which product events exist today?** Aha detection, seats active and scheduling all depend on product analytics we haven't confirmed.
