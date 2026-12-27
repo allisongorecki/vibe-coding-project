@@ -6,7 +6,7 @@
 
 _Where does it look like a toy? Where would a VP of Design refuse to open it? Where does the logic feel fake? Pick the one spot that costs you the most credibility._
 
-Fix the churn calculation so it only counts accounts that have reached day 90. Score each
+Most of it looks like a toy. Alot of cards and tables are not interactive. There is broken logic in the graphs and tables. The list of companies at risk of churning looks least convincing. 
 
 ## Upgrade paths run (pick two)
 
@@ -17,7 +17,7 @@ Fix the churn calculation so it only counts accounts that have reached day 90. S
 
 ## v2 build
 
-- **Shareable link:** https://claude.ai/artifact/LaBmYWAvaUAPAAppQ9o9BK
+- **Shareable link:** https://claude.ai/artifact/LaBmYWAvaUAPAAppQ9o9BK (company account, the lab results shared in class). 
 - **Before → after:** generic mockup, to slightly more interactive and realistic mock-up (needs much more work to match an actual interactive dashboard).
 - **What each pass changed:**
   - Add Interactivity: To filter companies by low, medium and high churn risk.
