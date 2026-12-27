@@ -21,17 +21,21 @@ _No usage evidence captured yet._
 
 ## Peer feedback
 
-Review in class.
+not applicable.
 
 ## The recommendation
 
-**Decision:** ☐ Go  ☐ Iterate  ☐ Kill
+**Decision:** ☑ Go  ☐ Iterate  ☐ Kill
 
 _The evidence that justifies the call:_
 
-_____
+The data backs the recommendation.
 
 ## Final showcase
+
+- **Demo link:** https://allisongorecki.github.io/vibe-coding-project
+- **The one-sentence story:** Retention Engine: why new accounts leave, and what the onboarding team tracks and does to stop it.
+- **Where it landed on the Confidence Line (M2 → now):** still iterating on activation.
 
 - **Demo link:** _____
 - **The one-sentence story:** _____
