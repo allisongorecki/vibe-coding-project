@@ -10,7 +10,7 @@ Scenario 01 · The Retention Engine
 
 _The one belief that, if false, sinks the idea._
 
-New accounts never reach first value in week one, so they churn before they see the point.
+New accounts never reach first value in the first three weeks, so they churn before they see the point.
 
 ## Hypothesis
 
