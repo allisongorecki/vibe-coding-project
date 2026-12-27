@@ -7,7 +7,7 @@
 
 ## What this is
 
-The Retention Engine is a clickable prototype of an internal tool for the vendor's enterprise onboarding team: it lists new clients in their first 21 days, flags the ones at risk, lets the team confirm five activation milestones, log touchpoints and comment, and charts activation and churn. It is front end only. Six screens are built as Design canvas components, and they read sample JSON files grouped by feature. There is no backend, no auth and no persistence, so every change is lost on reload. The rules worth keeping (at-risk flag, needs-a-touchpoint, task grouping, week-three activation) are small pure functions and port directly. Everything else needs building: a database for milestones, touchpoints and comments, read integrations with the CRM, billing and product analytics, and the product events that detect the aha action. Only three numbers and two customer quotes are real; all accounts, touchpoints and trend figures are made up.
+The Retention Engine is a clickable prototype of an internal tool for the vendor's enterprise onboarding team: it lists new clients in their first 21 days, flags the ones at risk, lets the team confirm five activation milestones, log touchpoints and comment, and charts activation by sign-up month. It is front end only. Five screens are built as Design canvas components, and they read sample JSON files grouped by feature. There is no backend, no auth and no persistence, so every change is lost on reload. The rules worth keeping (at-risk flag, needs-a-touchpoint, task grouping, week-three activation) are small pure functions and port directly. Everything else needs building: a database for milestones, touchpoints and comments, read integrations with the CRM, billing and product analytics, and the product events that detect the aha action. Only three numbers and two customer quotes are real; all accounts, touchpoints and trend figures are made up.
 
 ## Architecture (plain language)
 
@@ -19,20 +19,20 @@ Production, not built yet
                                             ┆ replaces the JSON files
 Data today: JSON files, read-only           ▼
   shared/data/   accounts.json · baseline.json · team.json
-  insights/data/ cohorts.json · churn.json
+  insights/data/ cohorts.json
                                             │ read when a screen opens
 Screens: one component each, by feature     ▼
-  overview/Overview   accounts/AccountTracker ⊃ AccountPage   my-week/MyWeek   insights/ActivationTrend · ChurnCurve
+  overview/Overview   accounts/AccountTracker ⊃ AccountPage   my-week/MyWeek   insights/ActivationTrend
 ```
 
-- **Frontend:** six screens, each one component named after its PRD screen and grouped by feature folder: `overview/`, `accounts/`, `my-week/` and `insights/`. Each component has three parts: the files it loads, its rules as small pure functions, and a display step that turns the result into what the markup shows. The Account tracker is the only component that holds changes; the Account page sits inside it, receives one account, and sends every change back through callbacks.
-- **Backend / data:** none yet. Data is sample JSON: `shared/data/accounts.json` (accounts with milestones, product-detected milestones, next touchpoint, touchpoint log and comments), `baseline.json` (real metrics, quotes, hypothesis, milestone definitions, goals), `team.json`, and illustrative `insights/data/cohorts.json` and `churn.json`. Production needs a database for milestones, touchpoints, comments and task owners, plus read access to the CRM (accounts, owners, sign-up dates, churn), billing (ARR) and product analytics (aha detected, seats active, workflow scheduled).
+- **Frontend:** five screens, each one component named after its PRD screen and grouped by feature folder: `overview/`, `accounts/`, `my-week/` and `insights/`. Each component has three parts: the files it loads, its rules as small pure functions, and a display step that turns the result into what the markup shows. The Account tracker is the only component that holds changes; the Account page sits inside it, receives one account, and sends every change back through callbacks.
+- **Backend / data:** none yet. Data is sample JSON: `shared/data/accounts.json` (accounts with milestones, product-detected milestones, next touchpoint, touchpoint log and comments), `baseline.json` (real metrics, quotes, hypothesis, milestone definitions, goals), `team.json`, and illustrative `insights/data/cohorts.json`. Production needs a database for milestones, touchpoints, comments and task owners, plus read access to the CRM (accounts, owners, sign-up dates, churn), billing (ARR) and product analytics (aha detected, seats active, workflow scheduled).
 - **Key flows:**
   1. **Load and judge:** a screen opens, fetches its JSON, and runs the rules: at-risk flag (no aha by day 7, or buyer only from day 8), needs a touchpoint (overdue, due within a day, or none scheduled) and next-touchpoint text.
   2. **Confirm a milestone:** on the Account page, a CSM picks a source, adds a note and ticks "the customer agrees". The tracker records who and when, adds a comment, and the activation progress updates.
   3. **Log a touchpoint:** the entry joins the account's history, clears the overdue state, and turns an at-risk flag into Followed up.
   4. **Plan the week:** My week builds its tasks from each account's next touchpoint (overdue, tomorrow, later this week) and its unconfirmed product-detected milestones, grouped by owner.
-  5. **Watch the trend:** Activation trend and Churn curve chart precomputed monthly and weekly figures; in production they would be computed from confirmed milestones and churn dates.
+  5. **Watch the trend:** Activation trend charts precomputed monthly figures; in production they would be computed from confirmed milestones and churn dates.
 
 ## What's solid vs. what's duct tape
 
@@ -51,7 +51,7 @@ Keep the rules, the data shape and the screen split; rebuild everything that sto
 | Routing | rough | The Account page is trapped inside the tracker; no deep links, so My week's "Open in tracker" opens the list, not the account. |
 | Duplicated rules | rough | My week has its own copy of the at-risk rule; it must move to one shared module. |
 | Shared shell | rough | Header, side menu and styles are repeated in every screen (generated by a build script); the Account page uses inline styles. |
-| Insights | rough | Activation trend and Churn curve read illustrative figures from JSON, not values computed from accounts. The churn curve's shape is synthetic. |
+| Insights | rough | Activation trend reads illustrative monthly figures from JSON, not values computed from accounts. |
 | Prototype-only controls | rough | The preview data-state switch, the partial-data blanks and the "Retry sync" buttons only change what's shown. |
 | Thresholds | rough | Day 7, day 8, the 21-day window and "due within a day" are numbers inside the rules, not settings. |
 | Charts | rough | Hand-drawn SVG in markup; the console logs harmless warnings while the chart template loads. |

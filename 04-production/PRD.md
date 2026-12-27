@@ -38,7 +38,7 @@ The product's job is therefore twofold: give the onboarding team one place to mo
 | CSM | Works through overdue and upcoming touchpoints, logs calls and emails, confirms milestones with the customer | My week, account page |
 | Onboarding lead | Spots at-risk accounts, rebalances work between team members, comments on accounts | Account tracker, My week (team workload) |
 | Solutions engineer | Records what they saw while setting up a client's first workflow | Account page (comments) |
-| Retention or CS leader (secondary) | Checks whether activation and churn are moving month by month | Overview, Activation trend, Churn curve |
+| Retention or CS leader (secondary) | Checks whether activation and churn are moving month by month | Overview, Activation trend, Hypothesis check |
 
 The roles come from the prototype's sample comments and task owners. They have not been checked against the real team's structure.
 
@@ -50,7 +50,6 @@ The roles come from the prototype's sample comments and task owners. They have n
   - **Account page:** five milestones with confirmation, team comments, touchpoint history and logging, and a switch-account dropdown.
   - **My week:** touchpoints due or overdue across all accounts, milestones waiting for confirmation, task owners and team workload.
   - **Activation trend:** week-one and week-three activation, seats per account and 90-day churn by sign-up month.
-  - **Churn curve:** share of new accounts still active over 90 days, and losses by week.
   - **Data states:** loading, empty, error and missing-field handling in the tracker.
 - **Out (explicitly):**
   - Anything the end customer sees, including the in-product guided path itself. An early version of the prototype showed it and was removed.
@@ -81,7 +80,6 @@ Sixteen requirements, ten of them Must. The prototype shows how each one should 
 | 13 | My week task list | Should | Groups tasks into overdue, due tomorrow, later this week and milestones to confirm. Everyone / Only mine switch, Mark done with undo, owner reassignment, and a link that opens that account's page. |
 | 14 | Activation trend by sign-up month | Should | Week-one and week-three activation, seats per account and 90-day churn per month, with goal lines at 80% and 3 seats. Partial months marked. |
 | 15 | Team workload | Could | Per owner: accounts owned, at-risk accounts, open tasks and overdue tasks. Updates when work is reassigned or done. |
-| 16 | Churn curve from real churn dates | Could | Share of new accounts still active from day 0 to 90, and losses per week, computed from actual churn dates. |
 
 In the prototype, nothing is saved: confirmations, comments, touchpoints and reassignments disappear on reload. Screens load their data from JSON files, so the loading and error states are real; the empty and partial-data states are shown through a preview switch. My week can only open the tracker list, not a specific account page.
 
@@ -102,7 +100,7 @@ The product reads accounts from three systems and writes its own milestone, touc
 | Team | Members who can own accounts and tasks | Directory or CRM users | Role names, not people | `shared/data/team.json` |
 | Baseline | 90-day churn, activation rate, seats per account, quotes, hypothesis, goals | Analytics and research | Given by the project owner (real) | `shared/data/baseline.json` |
 | Monthly cohorts | Accounts, week-one and week-three activation, seats, churn per sign-up month | Computed from the above | Illustrative | `insights/data/cohorts.json` |
-| Churn | Account, churn date, reason | CRM or billing | Only the 30% total is real; the curve's shape comes from the generated sample | `insights/data/churn.json` |
+| Churn | Account, churn date, reason | CRM or billing | Only the 30% total is real; churn dates in the sample are made up | `shared/data/accounts.json` (churn day per account) |
 
 **Events**
 
@@ -116,7 +114,7 @@ The product reads accounts from three systems and writes its own milestone, touc
 | `milestone_confirmed` | A team member confirms a milestone | Week-three activation, audit trail |
 | `touchpoint_logged` | A team member logs a call, email or prompt | Overdue state, flags, workload |
 | `task_reassigned` / `task_done` | A task changes owner or is completed | My week, team workload |
-| `account_churned` | An account cancels or doesn't renew | 90-day churn, churn curve |
+| `account_churned` | An account cancels or doesn't renew | 90-day churn |
 
 The event names are proposals. None of these events exists in the prototype, and none has been checked against what the product or CRM records today.
 
@@ -133,8 +131,7 @@ project/
 ├── my-week/MyWeek.dc.html       tasks worked out from the shared account data
 ├── insights/
 │   ├── ActivationTrend.dc.html
-│   ├── ChurnCurve.dc.html
-│   └── data/  cohorts.json · churn.json
+│   └── data/  cohorts.json
 └── shared/data/  accounts.json · baseline.json · team.json
 ```
 
@@ -145,7 +142,6 @@ project/
 | Account page | `accounts/AccountPage.dc.html` | Nothing directly: one account passed in by the Account tracker |
 | My week | `my-week/MyWeek.dc.html` | `shared/data/accounts.json`, `shared/data/team.json` |
 | Activation trend | `insights/ActivationTrend.dc.html` | `insights/data/cohorts.json`, `shared/data/baseline.json` |
-| Churn curve | `insights/ChurnCurve.dc.html` | `insights/data/churn.json`, `shared/data/baseline.json` |
 
 The Account page sits inside the Account tracker because separate screens in the prototype can't pass along which account was picked.
 
@@ -156,7 +152,6 @@ The Account page sits inside the Account tracker because separate screens in the
 | 30% 90-day churn, 22% week-one activation, 1.4 seats per account | All 7 accounts, their names, IDs, days and ARR |
 | Both customer quotes | Every touchpoint, milestone state, comment and task owner |
 | The hypothesis and its 80% target | Every monthly figure on the activation trend, and the guided path's September start |
-| | The churn curve's shape and its monthly and weekly figures |
 | | The empty and partial-data states, shown through a preview switch |
 
 ## Open questions

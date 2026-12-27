@@ -8,9 +8,9 @@ _The working, shareable link that survives real users._
 
 https://claude.ai/artifact/BZA5XrkdK3frWnpPrtkrzo
 
-**Public demo (GitHub Pages):** https://allisongorecki.github.io/vibe-coding-project/ — the same app with sign-in and all six screens, saving data in each visitor's browser only. Source: [docs/index.html](../docs/index.html).
+**Public demo (GitHub Pages):** https://allisongorecki.github.io/vibe-coding-project/ — the same app with sign-in and all its screens, saving data in each visitor's browser only. Source: [docs/index.html](../docs/index.html).
 
-**Full version (Claude):** The Retention Engine runs as a Claude artifact with a hosted database. It opens on an email and password sign-in page, then shows all six screens: Overview, Account tracker, Account page, My week, Activation trend and Churn curve. The link is private to the owner until it is shared from its Share menu; teammates need **Contributor** access to save their own data. Page source: [live-app/index.html](live-app/index.html).
+**Full version (Claude):** The Retention Engine runs as a Claude artifact with a hosted database. It opens on an email and password sign-in page, then shows its screens: Overview, Account tracker, Account page, My week, Activation trend and Hypothesis check. The link is private to the owner until it is shared from its Share menu; teammates need **Contributor** access to save their own data. Page source: [live-app/index.html](live-app/index.html).
 
 ## Data schema
 
@@ -20,7 +20,7 @@ Hosted document database (one per artifact). Each user's records live in a priva
 |---|---|---|
 | Account | id, user_id, name, segment, signedUpOn, arr, seats, milestones (m1–m5), detected, nextTouchpoint, churnedOn, ahaPlan, invitesById, touchpointsById, commentsById, doneTasks, followUpDay, updatedAt, updatedBy | One document per enterprise account at `data/users/{user_id}/lists/accounts/{id}`. The day count is worked out from `signedUpOn`, not stored. `churnedOn` is set with "Mark as churned" and feeds the Hypothesis check (week-three activation above 80%, 90-day churn below 30%). Comments, touchpoints, milestones and done tasks are stored by their own ID, so simultaneous edits merge; the same field edited twice: last write wins. |
 | User profile (sign-in) | user_id, email, salt, hash, createdAt, updatedAt | One per user at `data/users/{user_id}/profile`. The password is never stored, only a salted PBKDF2 hash (SHA-256, 210,000 rounds). |
-| Reference data | `reference/milestones`, `reference/baseline`, `reference/cohorts`, `reference/churn`, `reference/samples` | Shared and read-only: milestone definitions, the real research numbers (30%, 22%, 1.4) and quotes, illustrative monthly history, the churn curve, and the 7 sample accounts. |
+| Reference data | `reference/milestones`, `reference/baseline`, `reference/cohorts`, `reference/samples` | Shared and read-only: milestone definitions, the real research numbers (30%, 22%, 1.4) and quotes, illustrative monthly history, and the sample accounts. |
 
 **Production path:** a Postgres version of the same model, with row level security and Supabase email login, is written and tested locally in [supabase/](supabase/README.md) and [app/](app/index.html). It needs a Supabase project to run.
 

@@ -63,7 +63,7 @@ One row per account with: `day`, `flag` (`no_aha_yet` from day 7, `buyer_only` f
 
 ## Not included yet
 
-- **Insights:** the Activation trend and Churn curve still read their illustrative JSON. Once real accounts flow in, they can be computed from `milestone_confirmations` and `accounts.churned_on`.
+- **Insights:** the Activation trend still reads its illustrative JSON. Once real accounts flow in, they can be computed from `milestone_confirmations` and `accounts.churned_on`.
 - **The sync job** that fills `accounts` and `product_signals` from the CRM, billing and product analytics.
 - **The prototype is not wired to this database.** The `.dc.html` screens still read JSON; a production front end would query these tables with the Supabase client.
 - **Retention rules** for comments (they hold customer details) still need agreeing with legal.
