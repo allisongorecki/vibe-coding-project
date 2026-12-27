@@ -37,6 +37,3 @@ The data backs the recommendation.
 - **The one-sentence story:** Retention Engine: why new accounts leave, and what the onboarding team tracks and does to stop it.
 - **Where it landed on the Confidence Line (M2 → now):** still iterating on activation.
 
-- **Demo link:** _____
-- **The one-sentence story:** _____
-- **Where it landed on the Confidence Line (M2 → now):** _____
