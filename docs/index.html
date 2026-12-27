@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>The Retention Engine · Demo</title>
-<meta name="claude:search" content="A working app for an enterprise onboarding team, backed by a hosted database, opening on an email and password sign-in page: an overview of the retention baseline, an account tracker with at-risk flags, an account page to confirm milestones, log touchpoints and comment, a weekly task list, activation and churn charts, a hypothesis check that tests week-three activation and 90-day churn against their goals, and playbook tasks with 48-hour escalation. Each signed-in person sees only their own accounts. Confluence-style tables with a top menu; also called a customer success tracker or onboarding CRM.">
+<meta name="claude:search" content="A working app for an enterprise onboarding team, backed by a hosted database, opening on an email and password sign-in page: an overview of the retention baseline, an account tracker with at-risk flags, an account page to confirm milestones, log touchpoints and comment, a weekly task list, an activation trend chart, a hypothesis check that tests week-three activation and 90-day churn against their goals, and playbook tasks with 48-hour escalation. Each signed-in person sees only their own accounts. Confluence-style tables with a top menu; also called a customer success tracker or onboarding CRM.">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#fff,#1d2125);--soft:light-dark(#f7f8f9,#22272b);--ink:light-dark(#172b4d,#dee4ea);--sub:light-dark(#44546f,#9fadbc);--line:light-dark(#dfe1e6,#38414a);--blue:light-dark(#3466cf,#8fb4ff);--bluebg:light-dark(#edf3ff,#1f2b40);--red:light-dark(#b5375f,#f59ab8);--redbg:light-dark(#fdebf1,#3f2230);--amb:light-dark(#8a6516,#f0cf7a);--ambbg:light-dark(#fdf4de,#382e14);--grn:light-dark(#29705a,#8fdcb9);--grnbg:light-dark(#e4f5ed,#1c3329);--escbg:light-dark(#f8d3e0,#5a2a3d);--esc:light-dark(#9b2c52,#ffc2d6)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
@@ -105,7 +105,7 @@ blockquote{margin:0;border-left:3px solid var(--line);padding:4px 14px;font-styl
 <header>
   <b>The Retention Engine</b>
   <nav id="nav" aria-label="Screens">
-    <a href="#overview">Overview</a><a href="#tracker">Account tracker</a><a href="#my-week">My week</a><a href="#activation">Activation trend</a><a href="#churn">Churn curve</a><a href="#analytics">Hypothesis</a>
+    <a href="#overview">Overview</a><a href="#tracker">Account tracker</a><a href="#my-week">My week</a><a href="#activation">Activation trend</a><a href="#analytics">Hypothesis</a>
   </nav>
   <span class="hint"><span id="who">Connecting…</span> <button class="lnk" id="signOut" hidden style="margin-left:8px">Sign out</button></span>
 </header>
@@ -150,12 +150,7 @@ th[aria-sort]{padding:0}th[aria-sort] .sortb{display:flex;width:100%;min-height:
 .wsel{display:none;margin-bottom:16px}
 @media(max-width:760px){header{padding:0 16px}nav{order:3;flex-basis:100%;margin:0 -16px;padding:0 6px;border-top:1px solid var(--line)}header b{padding:10px 0}}
 @media(max-width:760px){.wtabs{display:none}.wsel{display:block}}
-.range{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:end;justify-content:space-between;margin:16px 0 0;padding:12px 16px;background:var(--soft);border-radius:3px}.range-dates{display:flex;gap:12px;flex-wrap:wrap}.range-dates input{width:auto}.range label{display:block;font-size:12px;font-weight:600;color:var(--sub);margin-bottom:4px}
 .fu-card{display:block;width:100%;text-align:left;background:var(--bg);border:1px solid var(--line);font-weight:400;cursor:pointer;padding:14px 16px}.fu-card:hover{border-color:var(--blue)}.fu-card.on{border:2px solid var(--blue);background:var(--bluebg);padding:13px 15px}.fu-more{margin-top:8px;font-size:13px;font-weight:600;color:var(--blue)}
-.churn-top{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:12px;margin-top:16px}
-@media(max-width:760px){.churn-top{grid-template-columns:minmax(0,1fr)}}
-.when-row{display:grid;grid-template-columns:110px minmax(0,1fr) 64px;gap:12px;align-items:center;padding:7px 0}
-.when-bar{height:14px;border-radius:3px;background:var(--soft)}.when-bar i{display:block;height:100%;border-radius:3px;background:light-dark(#a8bdea,#4a5f8c)}
 .pager{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;justify-content:flex-end;padding:12px 0}
 .empty h2{font-size:20px}.empty .pri{min-height:44px;padding:10px 20px}
 .tabs{display:flex;gap:4px;flex-wrap:wrap;margin-bottom:12px}.tabs button.on{background:var(--blue);color:light-dark(#fff,#1d2125)}
@@ -166,7 +161,7 @@ th[aria-sort]{padding:0}th[aria-sort] .sortb{display:flex;width:100%;min-height:
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const say = (t) => { $('msg').textContent = t; $('msg').hidden = !t; };
-const VIEWS = ['overview', 'tracker', 'my-week', 'activation', 'churn', 'analytics'];
+const VIEWS = ['overview', 'tracker', 'my-week', 'activation', 'analytics'];
 
 // Every network call gets a time limit: a request that never answers counts as failed, so nothing waits forever
 const TIMEOUT = window.RE_TIMEOUT || 12000;
@@ -276,13 +271,13 @@ async function boot() {
 }
 
 function loadRefs() {
-  for (const k of ['milestones', 'baseline', 'cohorts', 'churn']) {
+  for (const k of ['milestones', 'baseline', 'cohorts']) {
     if (S.ref[k]) continue;
     S.refErr[k] = false;
     timed(S.db.doc('reference/' + k).get()).then((d) => { S.ref[k] = d.exists ? d.data() : null; render(); }).catch(() => { S.refErr[k] = true; render(); });
   }
   clearTimeout(S.refTimer); S.refSlow = false;
-  S.refTimer = setTimeout(() => { if (['milestones', 'baseline', 'cohorts', 'churn'].some((k) => S.ref[k] === undefined)) { S.refSlow = true; render(); } }, TIMEOUT);
+  S.refTimer = setTimeout(() => { if (['milestones', 'baseline', 'cohorts'].some((k) => S.ref[k] === undefined)) { S.refSlow = true; render(); } }, TIMEOUT);
 }
 
 async function loadProfile() {
@@ -347,7 +342,7 @@ function render(force) {
   const keep = location.hash === S.lastHash && !S.clearFields ? [...$('view').querySelectorAll('input,textarea,select')].filter((e) => e.id && e.type !== 'password').map((e) => [e.id, e.type === 'checkbox' ? e.checked : e.value]) : [];
   S.lastHash = location.hash; S.clearFields = false;
   if (!S.authed) $('view').innerHTML = authPage();
-  else { const V = { overview, tracker, 'my-week': myWeek, activation, churn, account, analytics }; $('view').innerHTML = actionErrBox() + V[r.view](r); }
+  else { const V = { overview, tracker, 'my-week': myWeek, activation, account, analytics }; $('view').innerHTML = actionErrBox() + V[r.view](r); }
   keep.forEach(([id, v]) => { const e = $(id); if (e) e.type === 'checkbox' ? (e.checked = v) : (e.value = v); });
   if (!S.authed && S.authPw && $('authPw')) $('authPw').value = S.authPw;
 }
@@ -692,76 +687,6 @@ function activation() {
     <p class="hint">Computed from the accounts in your database. An account counts once it has reached the day in question.</p>` : `<div class="empty"><p><b>No accounts yet.</b> Add one to see your own activation figures here.</p><button class="pri" data-go="tracker">Get started</button></div>`, skTable(2, 5))}`;
 }
 
-// ---- Churn curve ----
-// Computed from your accounts that signed up in the chosen date range. Each day's share still active counts
-// only accounts that have reached that day (a survival curve), so recent sign-ups don't make churn look low.
-function churnRange(L) {
-  const first = L.reduce((m, a) => (a.signedUpOn && a.signedUpOn < m ? a.signedUpOn : m), todayStr());
-  // default: the latest 90-day cohort with a full 90-day result (signed up 91 to 180 days ago)
-  return { from: S.churnFrom || addDays(todayStr(), -179), to: S.churnTo || addDays(todayStr(), -90), first };
-}
-function survival(A) {
-  const surv = [100]; let s = 1, last = 0;
-  for (let t = 1; t <= 90; t++) {
-    const atRisk = A.filter((a) => (churned(a) ? Math.max(1, churnDay(a)) >= t : dayOf(a) >= t)).length;
-    if (!atRisk) break;
-    const gone = A.filter((a) => churned(a) && Math.max(1, churnDay(a)) === t).length;
-    s *= 1 - gone / atRisk; surv.push(Math.round(s * 1000) / 10); last = t;
-  }
-  return { surv, last }; // surv[d] = % still active on day d, for d up to `last`
-}
-function churn() {
-  const quotes = S.ref.baseline?.quotes || [];
-  const all = list().filter((a) => a.signedUpOn);
-  const R = churnRange(all), A = all.filter((a) => a.signedUpOn >= R.from && a.signedUpOn <= R.to);
-  const presets = [['full', 'Latest full 90 days'], ['90', 'Last 90 days'], ['180', 'Last 6 months'], ['year', 'This year']];
-  const preset = !S.churnFrom && !S.churnTo ? 'full' : S.churnPreset || '';
-  const picker = `<div class="range"><div class="range-dates"><div><label for="churnFrom">Signed up from</label><input id="churnFrom" type="date" value="${esc(R.from)}" max="${esc(R.to)}"></div>
-      <div><label for="churnTo">to</label><input id="churnTo" type="date" value="${esc(R.to)}" min="${esc(R.from)}" max="${todayStr()}"></div></div>
-      <div class="tabs" role="group" aria-label="Quick ranges" style="margin:0">${presets.map(([k, l]) => `<button data-crange="${k}" class="${preset === k ? 'on' : ''}" aria-pressed="${preset === k}">${l}</button>`).join('')}</div></div>`;
-  const head = `<h1>Churn curve</h1><div class="hint">How many of your new accounts leave in their first 90 days, and when. Pick the sign-up dates to compare groups of customers.</div>${all.length ? picker : ''}`;
-  const body = (() => {
-    if (!all.length) return `<div class="empty"><p><b>No accounts yet.</b> Add one to see when your customers leave.</p><button class="pri" data-go="tracker">Get started</button></div>`;
-    if (!A.length) return `<div class="empty"><p><b>No accounts signed up in this range.</b> Try a wider range.</p><button data-crange="180">Show the last 6 months</button></div>`;
-    const { surv, last } = survival(A), lost = (d) => d <= last ? Math.round((100 - surv[d]) * 10) / 10 : null;
-    const fmt = (v) => (Math.round(v * 10) / 10) + '%';
-    const n90 = A.filter((a) => dayOf(a) >= 90 || (churned(a) && churnDay(a) <= 90)).length, gone = A.filter(churned).length;
-    const total = lost(90);
-    const buckets = [[1, 30], [31, 60], [61, 90]].map(([f, t]) => ({ days: `${f}–${t}`, pct: last >= t ? Math.round((lost(t) - lost(f - 1)) * 10) / 10 : null }));
-    const top = Math.max(0, ...buckets.map((b) => b.pct ?? 0)), worst = top > 0 ? buckets.find((b) => b.pct === top) : null;
-    // chart
-    const active = S.churnMode === 'active', maxLost = Math.max(...surv.map((v) => 100 - v));
-    const span = Math.max(10, Math.ceil((maxLost + 5) / 10) * 10);
-    const lo = active ? 100 - span : 0, hi = active ? 100 : span, val = (v) => active ? v : Math.round((100 - v) * 10) / 10;
-    const W = 760, H = 280, x = (d) => 60 + (d / 90) * (W - 90), y = (v) => H - 30 - ((v - lo) / (hi - lo)) * (H - 50);
-    const days = [0, 7, 14, 21, 28, 35, 42, 49, 56, 63, 70, 77, 84, 90].filter((d) => d <= last);
-    if (days[days.length - 1] !== last) days.push(last);
-    const pts = days.map((d) => [x(d), y(val(surv[d]))]), end = pts[pts.length - 1];
-    const step = span <= 20 ? 5 : 10, ticks = []; for (let t = lo; t <= hi; t += step) ticks.push(t);
-    const svg = `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${active ? 'Share of accounts still active' : 'Share of accounts lost'} over their first 90 days">
-      ${ticks.map((t) => `<line x1="52" x2="${W - 20}" y1="${y(t)}" y2="${y(t)}" stroke="var(--line)"/><text x="46" y="${y(t) + 4}" text-anchor="end">${t}%</text>`).join('')}
-      <polyline fill="none" stroke="var(--red)" stroke-width="2.5" points="${pts.map((p) => p.join(',')).join(' ')}"/>
-      <circle cx="${end[0]}" cy="${end[1]}" r="4" fill="var(--red)"/>
-      <text x="${end[0] - 6}" y="${end[1] + (active ? 20 : -10)}" text-anchor="end" style="fill:var(--ink);font-weight:600">${fmt(val(surv[last]))} at day ${last}</text>
-      ${[0, 30, 60, 90].map((d) => `<text x="${x(d)}" y="${H - 8}" text-anchor="middle">${d ? 'Day ' + d : 'Sign-up'}</text>`).join('')}</svg>`;
-    return `<div class="churn-top">
-        <div class="card"><div class="l">Leave within 90 days</div>${total != null
-          ? `<div class="v" style="color:var(--red);font-size:44px">${fmt(total)}</div><div class="hint">of accounts in this range: about ${Math.round(total / 10)} in every 10</div>`
-          : `<div class="v" style="font-size:44px">${fmt(lost(last))}</div><div class="hint">lost by day ${last}. No account in this range has reached day 90 yet.</div>`}
-          <div class="hint" style="margin-top:6px">Research baseline: 30%</div></div>
-        <div class="card"><div class="l">When they leave</div>
-          ${buckets.map((b) => { const w = b === worst; return `<div class="when-row"><div style="${w ? 'font-weight:600' : ''}">Days ${esc(b.days)}</div>
-            <div class="when-bar"><i style="width:${b.pct != null && top ? (b.pct / top) * 100 : 0}%;${w ? 'background:var(--red)' : ''}"></i></div>
-            <div style="text-align:right;font-weight:${w ? 700 : 600};${w ? 'color:var(--red)' : ''}">${b.pct == null ? '<span class="hint">Not yet</span>' : fmt(b.pct)}</div></div>`; }).join('')}
-          ${worst ? `<div class="hint" style="margin-top:6px">Most leave in days ${esc(worst.days)}.</div>` : ''}</div>
-      </div>
-      <div class="box" style="margin-top:16px"><div class="tabs">${[['active', 'Still active'], ['lost', 'Lost so far']].map(([k, l]) => `<button data-churn="${k}" class="${S.churnMode === k ? 'on' : ''}">${l}</button>`).join('')}</div>
-      ${svg}<p class="hint" style="margin:8px 0 0">${A.length} account${A.length === 1 ? '' : 's'} signed up in this range. ${gone} churned, and ${n90} ${n90 === 1 ? 'has' : 'have'} a full 90-day result. Each day counts only accounts that have reached it.</p></div>
-      <div class="cols">${quotes.map((q) => `<blockquote>“${esc(q.text)}”<div class="hint" style="font-style:normal">${esc(q.who)}, churned day ${esc(q.churnDay)}</div></blockquote>`).join('')}</div>`;
-  })();
-  return head + gate(body, `${skCards(2)}<div style="height:16px"></div>${skBlock(280)}`);
-}
-
 // ---- Hypothesis check: end-user behaviour that proves or disproves the hypothesis ----
 const MIN_N = 10; // fewer accounts than this past a checkpoint: too early to judge
 const median = (xs) => { if (!xs.length) return null; const v = [...xs].sort((a, b) => a - b), m = Math.floor(v.length / 2); return v.length % 2 ? v[m] : (v[m - 1] + v[m]) / 2; };
@@ -897,12 +822,7 @@ document.addEventListener('click', async (e) => {
   const wt = t.closest('[data-wtab]'); if (wt) { setWeekTab(wt.dataset.wtab, true); return; }
   const pgb = t.closest('[data-page]'); if (pgb) { const [k, n] = pgb.dataset.page.split('|'); S.page[k] = Number(n); render(true); if (k === 'tracker') scrollTo(0, 0); return; }
   const m = t.closest('[data-metric]'); if (m) { S.metric = m.dataset.metric; render(true); return; }
-  const ch = t.closest('[data-churn]'); if (ch) { S.churnMode = ch.dataset.churn; render(true); return; }
   const fu = t.closest('[data-fu]'); if (fu) { S.fuOpen = S.fuOpen === fu.dataset.fu ? null : fu.dataset.fu; render(true); return; }
-  const cr = t.closest('[data-crange]'); if (cr) { const k = cr.dataset.crange, today = todayStr();
-    S.churnPreset = k; S.churnTo = k === 'full' ? addDays(today, -90) : today;
-    S.churnFrom = k === 'full' ? addDays(today, -179) : k === 'year' ? today.slice(0, 4) + '-01-01' : addDays(today, -(Number(k) - 1));
-    S.clearFields = true; render(true); return; }
   const d = t.closest('[data-done]'); if (d) { const [id, task] = d.dataset.done.split('|'); const a = S.rows.get(id); if (a) save(a, { doneTasks: { [task]: true } }); return; }
   const am = t.closest('[data-auth]'); if (am) { S.authMode = am.dataset.auth; S.authMsg = null; S.authPw = ''; render(true); return; }
   const act = t.closest('[data-do]')?.dataset.do;
@@ -932,12 +852,6 @@ document.addEventListener('change', (e) => {
   if (e.target.dataset?.plan) { const a = S.rows.get(route().id); if (a) save(a, { ahaPlan: { [e.target.dataset.plan]: e.target.checked } }); return; }
   if (e.target.dataset?.own) { const a = S.rows.get(e.target.dataset.own); if (a && TEAM.includes(e.target.value)) save(a, { owner: e.target.value }); return; }
   if (e.target.id === 'weekSel') { setWeekTab(e.target.value); return; }
-  if (e.target.id === 'churnFrom' || e.target.id === 'churnTo') { const v = e.target.value; if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) return;
-    const R = churnRange(list().filter((a) => a.signedUpOn));
-    // picking a start date makes a 90-day cohort: the end date follows, 89 days later (never past today)
-    let from = e.target.id === 'churnFrom' ? v : R.from, to = e.target.id === 'churnTo' ? v : addDays(v, 89);
-    if (from > to) [from, to] = [to, from];
-    S.churnFrom = from; S.churnTo = to > todayStr() ? todayStr() : to; S.churnPreset = ''; S.clearFields = true; render(true); return; }
   if (e.target.id === 'hypReal') { S.hypReal = e.target.checked; S.clearFields = true; render(true); }
 });
 
