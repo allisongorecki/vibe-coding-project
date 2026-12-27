@@ -17,8 +17,8 @@ _No usage evidence captured yet._
 ## Iteration sprint
 
 | Change | Hypothesis | Result |
-|---|---|---|
-| _____ | _____ | _____ |
+|More contact with customers predicts activation |Adding touchpoints during onboarding will increase retention.|---|
+| Activation predicts retention | Focus on increased activation | Type of activation matters. Aha moment is greatest predictor |
 
 ## Peer feedback
 
