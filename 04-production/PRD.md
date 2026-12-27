@@ -98,7 +98,7 @@ The product reads accounts from three systems and writes its own milestone, touc
 | Touchpoint | Account, day, type, outcome, note, due day, owner | This tool, plus email and calendar logs if connected | Made up; new ones lost on reload | `shared/data/accounts.json` |
 | Comment | Account, author, day, linked milestone, text | This tool | Made up; new ones lost on reload | `shared/data/accounts.json` |
 | Team | Members who can own accounts and tasks | Directory or CRM users | Role names, not people | `shared/data/team.json` |
-| Baseline | 90-day churn, activation rate, seats per account, quotes, hypothesis, goals | Analytics and research | Given by the project owner (real) | `shared/data/baseline.json` |
+| Baseline | 90-day churn, aha action by day 7, seats per account, quotes, hypothesis, goals | Analytics and research | Given by the project owner (real) | `shared/data/baseline.json` |
 | Monthly cohorts | Accounts, aha action by day 7, week-three activation, seats, churn per sign-up month | Computed from the above | Illustrative | `insights/data/cohorts.json` |
 | Churn | Account, churn date, reason | CRM or billing | Only the 30% total is real; churn dates in the sample are made up | `shared/data/accounts.json` (churn day per account) |
 
