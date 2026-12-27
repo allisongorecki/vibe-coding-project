@@ -57,14 +57,15 @@ Don't change anything else in the project or touch the underlying logic.
 
 ## Reusable techniques learned
 
-- _____
-- _____
+- Limit what it can change.
+- Ask it to update the change on all screens (parts of the prototype).
+- One change per request.
 
 ## What broke (and the fix)
 
 _Where a single mega-prompt failed and chaining fixed it._
 
-_____
+UI fixes, specific changes, edge cases, error states.
 
 ## Show & Swap read
 
