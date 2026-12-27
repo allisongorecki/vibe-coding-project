@@ -21,7 +21,7 @@ _Tick the scenario you built in Lab 1 (the same one you selected in the lab guid
 
 - **What I built:** A simple dashboard shows why B2B SaaS customers churn in their first 90 days. Include a list of at-risk accounts ranked by a health score, and a chart of the top churn drivers.
 - **Tool used:** Claude
-- **Shareable link:** https://claude.ai/artifact/LaBmYWAvaUAPAAppQ9o9BK?sk=4I5ADsHX4lV6pCb9NctsKg
+- **Shareable link:** https://claude.ai/artifact/LaBmYWAvaUAPAAppQ9o9BK?sk=4I5ADsHX4lV6pCb9NctsKg (this is a company tool, so the link is not visible outside of our org. I presented this prototype as an example in the class for review).
 
 ## Show & Swap read
 
